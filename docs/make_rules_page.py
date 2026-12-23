@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import knowledge as k  # noqa: E402
+import rules  # noqa: E402
 
 
 def _source(key: str) -> str:
@@ -39,16 +40,29 @@ def page() -> str:
     out += ["", "SSH moves with its settings: keys only is info, passwords is medium, passwords with root "
             "login is high, and accounts without a password is critical. Settings that could not be read "
             "count as passwords.", "",
-            "A port that is on none of these lists is reported as unrecognised. These are waved through as "
-            f"normal, by port number alone ({_source(k.EXPECTED_SOURCE)}): "
+            "These are waved through as normal by port number, unless the program behind them came from no "
+            f"package ({_source(k.EXPECTED_SOURCE)}): "
             + ", ".join(f"{p.upper()} {n} {what}" for (p, n), what in k.EXPECTED_PORTS.items())
             + ". UDP ports from 32768 to 60999 are counted as short-lived.", "",
+            "## Programs without an entry above", "",
+            "The scan follows the port to the process, the file it runs and the package that installed the "
+            "file. Nothing is guessed from a name. The first line that fits decides, and the severities are in "
+            "the next table. Low needs all of this at once: it comes from the distribution, the file matches "
+            "its package's checksum, only root can change it, it is not a script, and it runs under an account "
+            "made for services (number 1 to 999, or 61184 to 65534). Everything else is medium. One step lower when only some addresses can reach it "
+            "or the firewall could not be read.", "",
+            "| Where it came from | What the report says |", "|---|---|"]
+    out += [f"| {kind} | {text} |" for kind, text in rules._WHAT_IT_IS.items()]
+    out += ["| unseen | The port is listed as unrecognised, because the program belongs to another account and "
+            "the scan ran without administrator rights. |", "",
             "## Everything else", "", "| Finding | Severity | Why | Source |", "|---|---|---|---|"]
     for j in k.JUDGEMENTS.values():
         out.append(f"| {j.title} | {j.severity} | {j.why} | {_source(j.source)} |")
     out += ["", "## When a machine is called good", "",
             "Only when nothing is at medium or above and every check below that could have raised such a "
-            "finding was read in full. Otherwise the verdict is \"not fully checked\".", "",
+            "finding was read in full. Otherwise the verdict is \"not fully checked\". One exception: a scan "
+            "without administrator rights cannot see which files other accounts' programs run from. It says so, "
+            "and that alone does not change the verdict.", "",
             "| Check | Worst it can raise | Needed for \"good\" | Reads |", "|---|---|---|---|"]
     for c in k.CHECKS:
         out.append(f"| {c.title} | {c.worst} | {'yes' if c.essential else 'no'} | "

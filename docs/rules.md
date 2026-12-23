@@ -1,6 +1,6 @@
 # The rules
 
-Rules version 1.0. Written by `docs/make_rules_page.py` from `knowledge.py`; do not edit by hand.
+Rules version 1.1. Written by `docs/make_rules_page.py` from `knowledge.py`; do not edit by hand.
 
 "Own judgement" means no public source was found that rates it, so the reason is all there is. If you disagree with a severity, change it in `knowledge.py` and, for the second opinion, in the short table at the top of `checker.py`.
 
@@ -43,7 +43,30 @@ One step is taken off when the firewall only lets some addresses in, or when it 
 
 SSH moves with its settings: keys only is info, passwords is medium, passwords with root login is high, and accounts without a password is critical. Settings that could not be read count as passwords.
 
-A port that is on none of these lists is reported as unrecognised. These are waved through as normal, by port number alone ([ubuntu-open-ports](https://documentation.ubuntu.com/security/security-features/network/open-ports/)): UDP 5353 device discovery (mDNS), UDP 5355 name lookup on the local network (LLMNR), UDP 68 getting an address from the router (DHCP), UDP 546 getting an address from the router (DHCPv6), UDP 123 clock synchronisation (NTP), UDP 1900 device discovery (UPnP), UDP 500 VPN key exchange (IPsec), UDP 4500 VPN key exchange (IPsec), UDP 51820 VPN (WireGuard). UDP ports from 32768 to 60999 are counted as short-lived.
+These are waved through as normal by port number, unless the program behind them came from no package ([ubuntu-open-ports](https://documentation.ubuntu.com/security/security-features/network/open-ports/)): UDP 5353 device discovery (mDNS), UDP 5355 name lookup on the local network (LLMNR), UDP 68 getting an address from the router (DHCP), UDP 546 getting an address from the router (DHCPv6), UDP 123 clock synchronisation (NTP), UDP 1900 device discovery (UPnP), UDP 500 VPN key exchange (IPsec), UDP 4500 VPN key exchange (IPsec), UDP 51820 VPN (WireGuard). UDP ports from 32768 to 60999 are counted as short-lived.
+
+## Programs without an entry above
+
+The scan follows the port to the process, the file it runs and the package that installed the file. Nothing is guessed from a name. The first line that fits decides, and the severities are in the next table. Low needs all of this at once: it comes from the distribution, the file matches its package's checksum, only root can change it, it is not a script, and it runs under an account made for services (number 1 to 999, or 61184 to 65534). Everything else is medium. One step lower when only some addresses can reach it or the firewall could not be read.
+
+| Where it came from | What the report says |
+|---|---|
+| private | It runs from a private file system that this scan cannot look into, as AppImage programs do. Nothing here says where it came from. |
+| unlisted | Where it came from could not be looked up on this system. |
+| unnamed | Something is being run by an interpreter, and what it runs is not visible. |
+| module | It is a module that an interpreter was told to run, usually typed by hand in a terminal. |
+| temporary | No package installed it, and it runs from a folder for temporary files, where programs are not normally kept. Programs being developed do this, and so does unwanted software. |
+| personal | No package installed it, and a normal account can change its file. It was downloaded, built or written on this computer, like a development server, and nothing updates it by itself. |
+| by-hand | No package installed it. Someone with administrator rights put it in a system folder, and nothing updates it by itself. |
+| container | It runs inside a container, so its files belong to the container's image and not to this system. |
+| no-repository | It came as a single package that no repository on this computer offers, so it gets no updates with the rest of the system. |
+| packaged | A package installed it. Which repository that came from could not be looked up. |
+| other-repository | It came from a repository that someone added to this computer, not from your distribution. That repository also decides its updates. |
+| flatpak | It is a Flatpak app. |
+| snap | It is a snap app. Snaps are read-only and update themselves. |
+| distribution-older | Your distribution has this package, but the version here is not in its current list. That is normal when an update is waiting. |
+| distribution | It comes from your distribution's own packages. |
+| unseen | The port is listed as unrecognised, because the program belongs to another account and the scan ran without administrator rights. |
 
 ## Everything else
 
@@ -52,6 +75,12 @@ A port that is on none of these lists is reported as unrecognised. These are wav
 | The firewall is off | medium | On its own it exposes nothing: Ubuntu ships with no open ports. But it is the one control that also covers what you install later, CISA tells home users to have it on, and turning it on is one step. | [cisa-home](https://www.cisa.gov/tips/st15-002) |
 | The firewall lets everything in | medium | Same effect as a firewall that is off, for the same reason. | [cisa-home](https://www.cisa.gov/tips/st15-002) |
 | Programs these rules do not recognise can be reached | medium | Anyone on the same network can talk to them and nothing here can vouch for them. That needs a look by you, not an alarm. | none, own judgement |
+| An identified program without a rule of its own can be reached | medium | Anyone on the same network can talk to it, and these rules have no entry for it. A break-in would get whatever its account can reach. | none, own judgement |
+| An unchanged program of the distribution can be reached, under a limited account | low | Your distribution ships and updates it, the file is unchanged, and it runs under an account made for a service, so a break-in would not reach your own files. Whether it asks for a password is not known. | none, own judgement |
+| A program's file differs from what its package installed | high | Packages carry a checksum for each file. A program that takes connections and no longer matches was changed after it was installed. That can be a repair by hand, and it is also what a break-in leaves behind. | none, own judgement |
+| A program runs from a file that is gone | medium | Apps that update themselves do this until they are restarted. So does software that wants to hide, and nothing here can tell the two apart. | none, own judgement |
+| A program runs as administrator from a file others can change | medium | Any program running under that account can rewrite the file and so take over the computer. Someone has to get into the account first, which is why this is not high. | none, own judgement |
+| A program was updated, but the old version is still running | medium | The hole that the update closed stays open until the program restarts. One step lower when nobody on the network can reach it. | none, own judgement |
 | Desktop apps your other devices can find | info | These apps are built to be found on a home network. | none, own judgement |
 | Security updates are waiting | high | The holes they close are public from the day the update is. CISA gives agencies 15 days for critical ones and 30 for high ones. | [cisa-bod-19-02](https://www.cisa.gov/binding-operational-directive-19-02) |
 | Security updates are waiting, and automatic updates are on | medium | Automatic updates normally install these within a day, so this usually clears by itself. It stays above the line because an update that never clears is stuck. | [ubuntu-auto-updates](https://ubuntu.com/server/docs/how-to/software/automatic-updates/) |
@@ -70,12 +99,13 @@ A port that is on none of these lists is reported as unrecognised. These are wav
 
 ## When a machine is called good
 
-Only when nothing is at medium or above and every check below that could have raised such a finding was read in full. Otherwise the verdict is "not fully checked".
+Only when nothing is at medium or above and every check below that could have raised such a finding was read in full. Otherwise the verdict is "not fully checked". One exception: a scan without administrator rights cannot see which files other accounts' programs run from. It says so, and that alone does not change the verdict.
 
 | Check | Worst it can raise | Needed for "good" | Reads |
 |---|---|---|---|
 | Firewall | medium | yes | `firewall_rules`, `firewall_config`, `active_services` |
 | Programs reachable from the network | critical | yes | `listening_ports`, `addresses`, `firewall_rules`, `ssh_settings` |
+| Files behind the open ports | high | yes | `port_programs` |
 | What opens at the next start | high | yes | `enabled_services`, `active_services` |
 | Security updates | high | yes | `upgradable`, `apt_freshness`, `clock` |
 | Automatic updates | medium | yes | `auto_updates`, `enabled_services` |

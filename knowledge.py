@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-RULES_VERSION = "1.0"
+RULES_VERSION = "1.1"
 
 SEVERITIES = ("info", "low", "medium", "high", "critical")
 NEEDS_ACTION = ("medium", "high", "critical")
@@ -284,6 +284,14 @@ EXPECTED_PORTS = {
 }
 EXPECTED_SOURCE = "ubuntu-open-ports"
 
+# Account numbers that are never a person's: Debian's range for services, and the
+# ones systemd hands out for a single service, up to "nobody".
+SERVICE_ACCOUNTS = ((1, 999), (61184, 65534))
+
+# The port number alone made these harmless or minor, so a program that no
+# package installed does not get the benefit of it.
+MINOR_SERVICES = frozenset({"printing", "rpcbind", "web"})
+
 # Desktop apps that are meant to be found by your other devices. Listed for
 # information: the port number is the only thing that says it is that app.
 DESKTOP_APPS = {
@@ -293,6 +301,13 @@ DESKTOP_APPS = {
     ("tcp", 57621): "Spotify", ("udp", 57621): "Spotify",
     ("tcp", 17500): "Dropbox", ("udp", 17500): "Dropbox",
     ("tcp", 27036): "Steam", ("udp", 27036): "Steam", ("udp", 27031): "Steam",
+}
+
+# The file names those apps run from, to compare with what holds the port.
+DESKTOP_PROGRAMS = {
+    "KDE Connect or GSConnect": frozenset({"kdeconnectd", "gjs", "gjs-console", "daemon.js", "service.js"}),
+    "Syncthing": frozenset({"syncthing"}), "Spotify": frozenset({"spotify"}),
+    "Dropbox": frozenset({"dropbox"}), "Steam": frozenset({"steam", "steamwebhelper"}),
 }
 
 # Linux hands ports in this range to programs that did not ask for a number, so
@@ -343,6 +358,32 @@ JUDGEMENTS = {
         "Programs these rules do not recognise can be reached", "medium",
         "Anyone on the same network can talk to them and nothing here can vouch for them. That needs "
         "a look by you, not an alarm."),
+    "program": Judgement(
+        "An identified program without a rule of its own can be reached", "medium",
+        "Anyone on the same network can talk to it, and these rules have no entry for it. A break-in "
+        "would get whatever its account can reach."),
+    "program-limited": Judgement(
+        "An unchanged program of the distribution can be reached, under a limited account", "low",
+        "Your distribution ships and updates it, the file is unchanged, and it runs under an account "
+        "made for a service, so a break-in would not reach your own files. Whether it asks for a "
+        "password is not known."),
+    "file-changed": Judgement(
+        "A program's file differs from what its package installed", "high",
+        "Packages carry a checksum for each file. A program that takes connections and no longer "
+        "matches was changed after it was installed. That can be a repair by hand, and it is also "
+        "what a break-in leaves behind."),
+    "file-deleted": Judgement(
+        "A program runs from a file that is gone", "medium",
+        "Apps that update themselves do this until they are restarted. So does software that wants to "
+        "hide, and nothing here can tell the two apart."),
+    "editable-by-user": Judgement(
+        "A program runs as administrator from a file others can change", "medium",
+        "Any program running under that account can rewrite the file and so take over the computer. "
+        "Someone has to get into the account first, which is why this is not high."),
+    "old-version-running": Judgement(
+        "A program was updated, but the old version is still running", "medium",
+        "The hole that the update closed stays open until the program restarts. One step lower when "
+        "nobody on the network can reach it."),
     "desktop-apps": Judgement(
         "Desktop apps your other devices can find", "info",
         "These apps are built to be found on a home network."),
@@ -458,6 +499,8 @@ CHECKS: tuple[CheckInfo, ...] = (
     CheckInfo("firewall", "Firewall", "medium", ("firewall_rules", "firewall_config", "active_services")),
     CheckInfo("network", "Programs reachable from the network", "critical",
               ("listening_ports", "addresses", "firewall_rules", "ssh_settings")),
+    # Only counted in a scan with administrator rights; see _Run.programs().
+    CheckInfo("programs", "Files behind the open ports", "high", ("port_programs",)),
     CheckInfo("next-start", "What opens at the next start", "high", ("enabled_services", "active_services")),
     CheckInfo("updates", "Security updates", "high", ("upgradable", "apt_freshness", "clock")),
     CheckInfo("auto-updates", "Automatic updates", "medium", ("auto_updates", "enabled_services")),

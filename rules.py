@@ -18,7 +18,8 @@ import re
 from datetime import date, datetime, timezone
 
 import knowledge as k
-from facts import KNOWN, UNKNOWN, Fact, Firewall, Machine, Socket, read_machine, safe_name
+from facts import (KNOWN, UNKNOWN, Fact, Firewall, Machine, Program, Socket, read_machine, safe_name,
+                   safe_path, safe_sentence)
 from report import Check, Finding, Report
 
 EVERYONE, SOME, NOBODY, UNSURE = "everyone", "some", "nobody", "unsure"
@@ -118,6 +119,76 @@ def _anyone_left(network, refused: list) -> bool:
     return sum(r.num_addresses for r in inside) < network.num_addresses
 
 
+# ---------- what a program is ----------
+
+# How sure this computer can be about a program, least sure first. Where several
+# processes hold one port, the least sure one speaks for it.
+KINDS = ("unseen", "private", "unlisted", "unnamed", "module", "temporary", "personal", "by-hand", "container",
+         "no-repository", "packaged", "other-repository", "flatpak", "snap", "distribution-older",
+         "distribution")
+NOT_INSTALLED = ("private", "unnamed", "module", "temporary", "personal", "by-hand")
+
+_WHAT_IT_IS = {
+    "private": "It runs from a private file system that this scan cannot look into, as AppImage "
+               "programs do. Nothing here says where it came from.",
+    "unlisted": "Where it came from could not be looked up on this system.",
+    "unnamed": "Something is being run by an interpreter, and what it runs is not visible.",
+    "module": "It is a module that an interpreter was told to run, usually typed by hand in a terminal.",
+    "temporary": "No package installed it, and it runs from a folder for temporary files, where "
+                 "programs are not normally kept. Programs being developed do this, and so does "
+                 "unwanted software.",
+    "personal": "No package installed it, and a normal account can change its file. It was downloaded, "
+                "built or written on this computer, like a development server, and nothing updates it "
+                "by itself.",
+    "by-hand": "No package installed it. Someone with administrator rights put it in a system folder, "
+               "and nothing updates it by itself.",
+    "container": "It runs inside a container, so its files belong to the container's image and not to "
+                 "this system.",
+    "no-repository": "It came as a single package that no repository on this computer offers, so it "
+                     "gets no updates with the rest of the system.",
+    "packaged": "A package installed it. Which repository that came from could not be looked up.",
+    "other-repository": "It came from a repository that someone added to this computer, not from your "
+                        "distribution. That repository also decides its updates.",
+    "flatpak": "It is a Flatpak app.",
+    "snap": "It is a snap app. Snaps are read-only and update themselves.",
+    "distribution-older": "Your distribution has this package, but the version here is not in its "
+                          "current list. That is normal when an update is waiting.",
+    "distribution": "It comes from your distribution's own packages.",
+}
+_BY_ORIGIN = {"distribution": "distribution", "distribution, another version": "distribution-older",
+              "no repository": "no-repository", "another repository": "other-repository", "": "packaged"}
+
+
+def kind_of(p: Program) -> str:
+    """Where a program came from, from facts alone. Its name decides nothing."""
+    if not p.seen:
+        return "unseen"
+    if p.inside or p.file.endswith("/docker-proxy"):
+        return p.inside if p.inside in ("snap", "flatpak") else "container"
+    if p.state == "elsewhere":
+        return "private"
+    if p.runs == "":
+        return "unnamed"
+    if p.runs and not p.runs.startswith("/"):
+        return "module"
+    if p.package:
+        return _BY_ORIGIN[p.origin]
+    if p.package is None or p.changeable_by == "unknown":
+        return "unlisted"
+    if p.subject.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/run/")):
+        return "temporary"
+    return "by-hand" if p.changeable_by == "root" else "personal"
+
+
+def _limited(programs: list) -> bool:
+    """Unchanged, from the distribution, and under an account made for a service.
+    A script is left out: which one runs is only the program's own word."""
+    return bool(programs) and all(
+        kind_of(p) in ("distribution", "distribution-older") and p.intact is True and p.state == "same"
+        and p.changeable_by == "root" and p.runs is None
+        and any(low <= p.uid <= high for low, high in k.SERVICE_ACCOUNTS) for p in programs)
+
+
 # ---------- checks ----------
 
 class _Run:
@@ -130,10 +201,20 @@ class _Run:
         self.ports: list[dict] = []
         self.exposed: set[str] = set()
 
-    def check(self, id: str, state: str, detail: str) -> None:
+    def check(self, id: str, state: str, detail: str, essential: bool = True) -> None:
         info = next(c for c in k.CHECKS if c.id == id)
         detail = detail[0].upper() + detail[1:]
-        self.checks.append(Check(id, info.title, state, detail, list(info.collectors), info.essential))
+        self.checks.append(Check(id, info.title, state, detail, list(info.collectors),
+                                 info.essential and essential))
+
+    def behind(self, s: Socket) -> list:
+        """The programs holding this socket. systemd holds many on behalf of
+        others, so it only counts when nothing else is there."""
+        if not self.m.programs.usable:
+            return []
+        address = "::" if s.address == "*" else s.address
+        found = self.m.programs.value.get((s.proto, address, s.port), [])
+        return [p for p in found if not p.file.endswith("/systemd")] or found
 
     def add(self, finding: Finding) -> None:
         self.findings.append(finding)
@@ -197,6 +278,7 @@ class _Run:
         services: dict[str, list] = {}
         apps: list = []
         strangers: list = []
+        known: dict[tuple, list] = {}        # programs we can name, without a rule of their own
         blocked = unsure = 0
         for s in fact.value:
             entry = {"proto": s.proto, "port": s.port, "address": s.address, "line": s.line,
@@ -206,8 +288,17 @@ class _Run:
                 entry["reach"], entry["result"] = NOBODY, s.scope
                 continue
             who = entry["reach"] = reach(s, self.m.firewall, self.m.active, self.m.ports_by_root)
-            service = _service_for(s)
-            if service is None and (s.proto, s.port) in k.EXPECTED_PORTS:
+            service, programs = _service_for(s), self.behind(s)
+            kinds = {kind_of(p) for p in programs}
+            # A port number is no excuse for a program that nobody installed.
+            impostor = bool(kinds & set(NOT_INSTALLED))
+            if service is not None and service.id in k.MINOR_SERVICES and impostor:
+                service = None
+            app = k.DESKTOP_APPS.get((s.proto, s.port))
+            if app and impostor and not all(
+                    p.subject.rsplit("/", 1)[-1] in k.DESKTOP_PROGRAMS[app] for p in programs):
+                app = None
+            if service is None and (s.proto, s.port) in k.EXPECTED_PORTS and not impostor:
                 entry["result"] = "expected"
             elif who == NOBODY:
                 entry["result"] = "blocked"
@@ -215,11 +306,15 @@ class _Run:
             elif service is not None:
                 entry["result"] = f"exposed:{service.id}"
                 services.setdefault(service.id, []).append((s, who))
-            elif (s.proto, s.port) in k.DESKTOP_APPS:
+            elif app:
                 entry["result"] = "desktop-apps"
                 apps.append((s, who))
             elif s.proto == "udp" and s.port in k.SHORT_LIVED:
                 entry["result"] = "short-lived"
+            elif programs and "unseen" not in kinds and (
+                    len(known) < 8 or _identity(programs) in known):
+                entry["result"] = "program"
+                known.setdefault(_identity(programs), []).append((s, who, programs))
             else:
                 entry["result"] = "unknown-programs"
                 strangers.append((s, who))
@@ -229,16 +324,20 @@ class _Run:
         for service in k.SERVICES:
             if service.id in services:
                 self._exposed(service, services[service.id])
+        for hits in known.values():
+            self._program(hits)
         self._strangers(strangers)
         self._apps(apps)
 
-        found = len(services) + bool(strangers)
+        found = len(services) + len(known) + bool(strangers)
         if found:
             names = [s.name for s in k.SERVICES if s.id in services]
+            names += dict.fromkeys(f"\u201c{_label(hits[0][2][0])}\u201d" for hits in known.values())
             if strangers:
                 names.append("programs these rules do not know")
             verb = "may be reachable" if unsure and all(
-                w != EVERYONE for group in [*services.values(), strangers] for _, w in group) \
+                w != EVERYONE for group in [*services.values(), *known.values(), strangers]
+                for _, w, *_ in group) \
                 else "can be reached"
             detail = f"{_join(names, 3)} {verb} from the network."
             # Unsure reach is a real gap: with administrator rights this may
@@ -331,6 +430,50 @@ class _Run:
         names = sockets + units
         return f"sudo systemctl disable --now {' '.join(names)}", service.advice
 
+    def _program(self, hits: list) -> None:
+        """A program with no rule of its own, but whose origin is known."""
+        programs = [p for _, _, group in hits for p in group]
+        reaches = [who for _, who, _ in hits]
+        who = next(w for w in (EVERYONE, UNSURE, SOME) if w in reaches)
+        kind = min((kind_of(p) for p in programs), key=KINDS.index)
+        first = next(p for p in programs if kind_of(p) == kind)
+        key = "program-limited" if _limited(programs) else "program"
+        severity, why = k.JUDGEMENTS[key].severity, k.JUDGEMENTS[key].why
+        if who != EVERYONE:
+            severity = k.one_step_down(severity)
+            why += (" One step lower because the firewall only lets some addresses in." if who == SOME else
+                    " One step lower because the firewall may already be blocking it, which this scan "
+                    "could not read.")
+        ports = sorted({(s.proto, s.port) for s, _, _ in hits})
+        meaning = _WHAT_IT_IS[kind]
+        if kind.startswith("distribution") and first.intact:
+            meaning += " The file is exactly as the package installed it."
+        if about := safe_sentence(first.about):
+            meaning += f" The package describes itself as: {about}."
+        if first.runs is not None:
+            meaning += f" It is a script or program run by {safe_name(first.file.rsplit('/', 1)[-1])}."
+        meaning += " What the rules cannot tell is whether it asks for a password."
+        runner = f"account {safe_name(first.account)}" if first.uid else "the administrator account (root)"
+        evidence = f"{_where([s for s, _, _ in hits])} File: {safe_path(first.subject)}, run by {runner}" \
+            if first.subject.startswith("/") else \
+            f"{_where([s for s, _, _ in hits])} Run by {runner}"
+        unit = first.unit if re.match(r"[A-Za-z0-9@_.-]{1,60}\.service\Z", first.unit) else ""
+        self.add(_judged(
+            key, id=f"program:{kind}:" + ",".join(f"{p}/{n}" for p, n in ports),
+            severity=severity,
+            title=f"{_label(first)} " + {EVERYONE: "can be reached from the network",
+                                         SOME: "is open to some addresses",
+                                         UNSURE: "may be reachable from the network"}[who],
+            what_it_means=meaning, evidence_collector="port_programs", evidence=evidence + ".",
+            fix_command="",
+            fix_explanation=("If you do not need it, stop the container or publish its port on 127.0.0.1 only. "
+                             "'docker ps' lists what is running." if kind == "container" else
+                             f"If you do not need it, turn off the service that starts it: {unit}. " if unit else
+                             "If you do not need it, close it. ")
+            + ("" if kind == "container" else
+               "If you want it for yourself only, look for a setting that makes it listen on 127.0.0.1.")))
+        self.findings[-1].why_severity = why
+
     def _strangers(self, hits: list) -> None:
         if not hits:
             return
@@ -348,9 +491,12 @@ class _Run:
                           "kind it is. It may be something you run on purpose, like a development "
                           "server or a game.",
             fix_command="",
-            fix_explanation="Find out what it is with 'sudo ss -tulnp'. If you know it and want it, "
-                            "ignore this. Turning the firewall on closes it to others without "
-                            "stopping it, unless Docker opened it."))
+            fix_explanation=("Even with administrator rights no program was found behind it. That "
+                             "happens with ports the system core opens itself, or a program that had just "
+                             "ended. " if self.m.programs.usable and self.m.full_view else
+                             "A full scan looks up which program it is and where it came from. ")
+            + "If you know it and want it, ignore this. Turning the firewall on closes it to others "
+              "without stopping it, unless Docker opened it."))
 
     def _apps(self, hits: list) -> None:
         if not hits:
@@ -363,6 +509,91 @@ class _Run:
             evidence=_where([s for s, _ in hits]), fix_command="",
             fix_explanation="Nothing to do if you use it. If you do not recognise it, look it up with "
                             "'sudo ss -tulnp'."))
+
+    # ---- the files behind the ports ----
+
+    def programs(self) -> None:
+        """Is each program that waits for connections still the file its package
+        installed, and could only root have changed it? Asked for every open
+        port, also the ones only this computer can reach.
+
+        A normal scan never sees the programs of other accounts. That is said,
+        but does not stand in the way of "good", or no normal scan could be."""
+        fact = self.m.programs
+        matters = self.m.full_view or self.m.ports_by_root
+        if not fact.usable:
+            self.check("programs", "unknown", f"The files behind the open ports could not be checked: {fact.why}.",
+                       essential=matters)
+            return
+        missing = [s for s in self.m.sockets.value if s.proto == "tcp" and not self.behind(s)] \
+            if self.m.sockets.usable else []
+        outside = {(e["proto"], e["port"]) for e in self.ports if e["reach"] not in ("", NOBODY)}
+        problems: dict[tuple, list] = {}
+        unseen = unchecked = 0
+        for (proto, _, port), programs in fact.value.items():
+            for p in programs:
+                trouble = _trouble(p)
+                if trouble:
+                    problems.setdefault((trouble, p.subject, p.file), []).append((proto, port, p))
+                unseen += not p.seen
+                unchecked += p.seen and bool(p.package) and p.intact is None
+        for (trouble, subject, _), hits in list(problems.items())[:12]:
+            self._trouble_found(trouble, hits, any(hit[:2] in outside for hit in hits))
+        if problems:
+            self.check("programs", "problem", f"{_count(len(problems), 'program')} behind an open port "
+                                              f"{'needs' if len(problems) == 1 else 'need'} a look.")
+        elif not fact.known:
+            self.check("programs", "unknown", f"The list of programs behind the open ports is incomplete: {fact.why}.",
+                       essential=matters)
+        elif missing:
+            self.check("programs", "unknown", f"{_count(len(missing), 'open port')} had no entry in the list of "
+                                              "programs behind the ports.", essential=matters)
+        elif not self.m.full_view:
+            self.check("programs", "unknown", "Only programs of your own account could be checked. A full "
+                                              "scan checks the files of all of them.", essential=False)
+        else:
+            left = f" {_count(unchecked, 'file')} had no checksum to compare with." if unchecked else ""
+            left += f" No program was found behind {_count(unseen, 'port')}." if unseen else ""
+            self.check("programs", "ok", "No program behind an open port was changed after it was "
+                                         "installed." + left)
+
+    def _trouble_found(self, key: str, hits: list, reachable: bool) -> None:
+        p = hits[0][2]
+        name, ports = _label(p), sorted({(proto, port) for proto, port, _ in hits})
+        others = safe_name(p.changeable_by)
+        self.add(_judged(
+            key, id=f"{key}:" + ",".join(f"{a}/{b}" for a, b in ports[:6]),
+            severity="" if reachable or key != "old-version-running" else "low",
+            title={"file-changed": f"{name} is not the file its package installed",
+                   "file-deleted": f"{name} runs from a file that is gone",
+                   "editable-by-user": f"{name} runs as root, and others can change it",
+                   "old-version-running": f"{name} was updated but still runs the old version"}[key],
+            what_it_means={
+                "file-changed": "This program takes connections, and its file no longer matches the "
+                                "checksum that came with its package. Either someone changed it on "
+                                "purpose or something else did.",
+                "file-deleted": "This program takes connections, and the file it was started from no "
+                                "longer exists, so nobody can check what it is.",
+                "editable-by-user": f"This program has full control of the computer, but its file or a "
+                                    f"folder above it can be changed by {others}. Whatever runs under "
+                                    "that account could swap it for something else.",
+                "old-version-running": "An update replaced this program's file while it was running. The "
+                                       "copy in memory is still the old one.",
+            }[key],
+            evidence_collector="port_programs",
+            evidence=f"File: {safe_path(p.subject)}, behind {_ports(ports)}.",
+            fix_command=RESTART_COMMAND if key == "old-version-running" else "",
+            fix_explanation={
+                "file-changed": "If you did not change it yourself, treat the computer as suspect: take it "
+                                "off the network and ask someone who can look at it. If you did, "
+                                "reinstalling the package puts the original back.",
+                "file-deleted": "Close the app and open it again, or restart the computer, then scan again. "
+                                "If this comes back for something you do not recognise, look into it.",
+                "editable-by-user": "No single command fixes this safely. Move the program to a folder only "
+                                    "root can change, such as /usr/local/lib, and start it from there.",
+                "old-version-running": "Restarts the computer straight away, which restarts the program too. "
+                                       "Save your work first.",
+            }[key]))
 
     # ---- next start ----
 
@@ -652,7 +883,7 @@ class _Run:
             ("upgradable", self.m.updates), ("enabled_services", self.m.enabled),
             ("active_services", self.m.active), ("addresses", self.m.interfaces),
             ("reboot_packages", self.m.restart_packages), ("sudo_group", self.m.admins),
-            ("recent_logins", self.m.logins)) if fact.odd]
+            ("recent_logins", self.m.logins), ("port_programs", self.m.programs)) if fact.odd]
         if odd and not self.m.planted:
             name, lines = odd[0]
             self.add(_judged(
@@ -677,6 +908,36 @@ def _service_for(s: Socket) -> k.Service | None:
         if service.programs & set(s.programs) and s.proto == "tcp":
             return service
     return None
+
+
+def _identity(programs: list) -> tuple:
+    return tuple(sorted({(kind_of(p), p.subject, p.file) for p in programs}))
+
+
+def _label(p: Program) -> str:
+    """A short name for a title: the file's name, or the module python runs."""
+    name = p.runs[3:] if (p.runs or "").startswith("-m ") else p.subject.rsplit("/", 1)[-1]
+    name = safe_name(name)
+    return name if len(name) <= 24 else name[:23] + "\u2026"
+
+
+def _trouble(p: Program) -> str:
+    """The one thing wrong with this program's file, worst first, or ""."""
+    if not p.seen or p.inside:
+        return ""
+    if p.state == "deleted":
+        return "file-deleted"
+    if p.state == "replaced" and p.package:
+        return "file-changed" if p.intact_now is False else "old-version-running"
+    if p.state == "same" and p.package and p.intact is False:
+        return "file-changed"
+    if p.uid == 0 and p.changeable_by not in ("root", "unknown"):
+        return "editable-by-user"
+    return ""
+
+
+def _ports(ports: list) -> str:
+    return _join([f"{proto} port {port}" for proto, port in ports])
 
 
 def _where(sockets: list) -> str:
@@ -709,7 +970,7 @@ def _summary(findings: list, checks: list) -> tuple[str, str, list]:
     else:
         overall = "good"
         headline = "Every check that matters was completed, and none needs action."
-        points = []
+        points = [c.detail for c in checks if c.id == "programs" and c.state == "unknown"]
     points += [c.detail for c in gaps][:4 - len(points) if not good else 3 - len(points)]
     points += good[:4 - len(points)]
     return overall, headline, points
@@ -719,6 +980,7 @@ def judge(observations: list) -> Report:
     run = _Run(read_machine(observations))
     run.firewall()
     run.network()
+    run.programs()
     run.next_start()
     run.updates()
     run.auto_updates()

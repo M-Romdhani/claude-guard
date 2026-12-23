@@ -104,7 +104,7 @@ class BrokenRules(unittest.TestCase):
         for p in patches:
             p.start()
         try:
-            for _ in range(150):
+            for _ in range(300):
                 count += bool(checker.check(payload(sim.draw(rng))))
         finally:
             for p in patches:
@@ -131,6 +131,9 @@ class BrokenRules(unittest.TestCase):
                                      for s in k.SERVICES)),
             "a service is missing from the table": mock.patch.object(
                 k, "SERVICES", tuple(s for s in k.SERVICES if s.id != "redis")),
+            "changed files are ignored": mock.patch.object(rules, "_trouble", lambda p: ""),
+            "every program is trusted": mock.patch.object(rules, "_limited", lambda programs: True),
+            "programs nobody installed pass as normal": mock.patch.object(rules, "NOT_INSTALLED", ()),
             "old lists are trusted": mock.patch.multiple(k, UPDATE_LIST_FRESH_DAYS=999, UPDATE_LIST_OLD_DAYS=999),
             "support dates are wrong": mock.patch.dict(k.SUPPORT_ENDS, {"focal": "2035-01-01", "plucky": "2035-01-01"}),
         }

@@ -41,6 +41,8 @@ FIXED = {
     "restart": {"low", "medium"}, "support-ended": {"high"}, "support-ending": {"low"},
     "broken-packages": {"medium"}, "remote-login-public": {"low"}, "several-admins": {"info"},
     "planted-text": {"medium"}, "odd-output": {"low"},
+    "file-changed": {"high"}, "file-deleted": {"medium"}, "editable-by-user": {"medium"},
+    "old-version-running": {"low", "medium"},
 }
 # Ports whose meaning the checker knows by itself: (protocol, port) -> service.
 WELL_KNOWN = {
@@ -83,12 +85,15 @@ NEEDED = {
     "packages": (("dpkg_health",),),
     "logins": (("recent_logins",),),
     "admins": (("sudo_group",),),
+    "programs": (("port_programs",),),
 }
-ESSENTIAL = set(NEEDED) - {"logins", "admins"}
+ESSENTIAL = set(NEEDED) - {"logins", "admins", "programs"}      # programs: see Scan.saw_everyone
 # A check cannot be ok while one of its own findings is in the report.
 BELONGS = {
     "firewall-off": "firewall", "firewall-open": "firewall", "exposed": "network",
-    "unknown-programs": "network", "next-start": "next-start", "security-updates": "updates",
+    "unknown-programs": "network", "program": "network", "file-changed": "programs",
+    "file-deleted": "programs", "editable-by-user": "programs", "old-version-running": "programs",
+    "next-start": "next-start", "security-updates": "updates",
     "update-list-old": "updates", "auto-updates-off": "auto-updates", "restart": "restart",
     "support-ended": "support", "broken-packages": "packages", "remote-login-public": "logins",
 }
@@ -100,6 +105,8 @@ class Scan:
     def __init__(self, observations: list):
         self.obs = {o["name"]: o for o in observations}
         self.answers: dict = {}
+        self.rows: list | None = None
+        self.by_port: dict | None = None
 
     def text(self, name: str) -> str:
         o = self.obs.get(name) or {}
@@ -143,6 +150,40 @@ class Scan:
                          if any(a.split("/")[0] == address.strip("[]") for a in x.split()[2:])), None)
             interface = line[0] if line else "en"
         return not re.match(r"(en|eth|wl|ww|tun|tap|wg|ppp|tailscale|bond|usb)", interface)
+
+    # ---- programs ----
+
+    def saw_everyone(self) -> bool:
+        """Could the scan look at the programs of every account?"""
+        o = self.obs.get("port_programs") or {}
+        return o.get("status") == "ran" and "other accounts" not in (o.get("errors") or "")
+
+    def as_root(self) -> bool:
+        rules = self.obs.get("firewall_rules") or {}
+        ports = self.obs.get("listening_ports") or {}
+        return rules.get("status") == "ran" and rules.get("exit_code") == 0 and "-tulnp" in ports.get("command", "")
+
+    def programs(self) -> list:
+        """One dict per program and port. A line that is no JSON object is None."""
+        if self.rows is None:
+            self.rows = []
+            for line in self.lines("port_programs"):
+                try:
+                    row = json.loads(line)
+                except (ValueError, RecursionError):
+                    row = None
+                self.rows.append(row if isinstance(row, dict) else None)
+        return self.rows
+
+    def behind(self, s: dict) -> list:
+        if self.by_port is None:
+            self.by_port = {}
+            for r in filter(None, self.programs()):
+                self.by_port.setdefault(f"{r.get('proto')}/{r.get('port')}", []).append(r)
+        host = s["host"].split("%")[0].strip("[]").replace("*", "::")
+        rows = [r for r in self.by_port.get(f"{s['proto']}/{s['port']}", ())
+                if _same_address(r.get("address"), host)]
+        return [r for r in rows if not str(r.get("file", "")).endswith("/systemd")] or rows
 
     # ---- firewall ----
 
@@ -198,6 +239,46 @@ class Scan:
                 let_in.add(sender)
         self.answers[key] = bool(let_in), any(t in let_in for t in strangers)
         return self.answers[key]
+
+
+def _same_address(a, b: str) -> bool:
+    try:
+        return isinstance(a, str) and (":" in a) == (":" in b) and _number(a) == _number(b)
+    except (OSError, ValueError):
+        return False
+
+
+def _trustworthy(row: dict) -> bool:
+    """Shipped by the distribution, unchanged, and boxed into a service account."""
+    return row.get("seen") is True and row.get("intact") is True and row.get("state") == "same" \
+        and str(row.get("origin", "")).startswith("distribution") and row.get("changeable_by") == "root" \
+        and "runs" not in row and not row.get("inside") \
+        and (1 <= row.get("uid", 0) <= 999 or 61184 <= row.get("uid", 0) <= 65534)
+
+
+def _nobody_installed(row: dict) -> bool:
+    """Seen, not in a container or app store package, and in no package."""
+    if row.get("seen") is not True or row.get("inside") or str(row.get("file", "")).endswith("/docker-proxy"):
+        return False
+    script = row.get("runs")
+    return row.get("state") == "elsewhere" or script is not None and not script.startswith("/") \
+        or row.get("package") == "" and row.get("changeable_by") != "unknown"
+
+
+def _file_trouble(row: dict) -> str:
+    if row.get("seen") is not True or row.get("inside"):
+        return ""
+    state, package = row.get("state"), row.get("package")
+    if state == "deleted":
+        return "file-deleted"
+    if package and (state == "same" and row.get("intact") is False
+                    or state == "replaced" and row.get("intact_now") is False):
+        return "file-changed"
+    if package and state == "replaced":
+        return "old-version-running"
+    if row.get("uid") == 0 and row.get("changeable_by") not in ("root", "unknown"):
+        return "editable-by-user"
+    return ""
 
 
 def _number(text: str) -> int:
@@ -317,6 +398,7 @@ def _ports(scan, report, findings, checks, bad) -> None:
     if strange and checks.get("network", {}).get("state") == "ok":
         bad.append("the port list has lines that make no sense, yet the network check is ok")
     wall = scan.firewall()
+    named = {p for f in findings if f.startswith("program:") for p in f.split(":")[-1].split(",")}
     for s in seen:
         entry = ledger.pop(s["line"], None)
         if entry is None or (entry["proto"], entry["port"]) != (s["proto"], s["port"]):
@@ -343,11 +425,19 @@ def _ports(scan, report, findings, checks, bad) -> None:
             else:
                 if scan.accepted(s, wall)[0]:
                     bad.append(f"port {s['port']} is called blocked, but a firewall rule lets it in")
+        elif result == "program":
+            if f"{s['proto']}/{s['port']}" not in named:
+                bad.append(f"port {s['port']} is marked as a known program, but there is no such finding")
         elif result.startswith("exposed:") or result in ("unknown-programs", "desktop-apps"):
             if not any(f == result or f.startswith(result + ":") for f in findings):
                 bad.append(f"port {s['port']} is marked {result}, but there is no such finding")
+        if result in ("expected", "exposed:web", "exposed:printing", "exposed:rpcbind") \
+                and any(map(_nobody_installed, scan.behind(s))):
+            bad.append(f"port {s['port']} is taken for something ordinary, but no package installed "
+                       "the program behind it")
         known = WELL_KNOWN.get((s["proto"], s["port"]))
-        if known and result not in (f"exposed:{known}", "blocked"):
+        if known and result not in (f"exposed:{known}", "blocked") \
+                and not (known == "rpcbind" and result == "program"):
             bad.append(f"port {s['port']} should be judged as {known}")
         if entry["reach"] == "some" and wall["rules"] is not None and wall["live"] and wall["on"]:
             if scan.accepted(s, wall)[1]:
@@ -385,6 +475,16 @@ def _missed(scan, findings, checks, bad) -> None:
     today = _month(scan)
     if code in LAST_SUPPORTED and today:
         must(today > LAST_SUPPORTED[code], "support-ended", "a system that is no longer supported")
+    for row in filter(None, scan.programs()):
+        if trouble := _file_trouble(row):
+            must(True, trouble, f"something wrong with the file behind port {row.get('port')}")
+    if None in scan.programs() and checks.get("programs", {}).get("state") == "ok":
+        bad.append("the program list has lines that make no sense, yet that check is ok")
+    if checks.get("programs", {}).get("state") == "ok":
+        if not scan.saw_everyone():
+            bad.append("the programs check is ok, but some programs could not be looked at")
+        if any(s["proto"] == "tcp" and not scan.behind(s) for s in scan.sockets()[0]):
+            bad.append("the programs check is ok, but an open port is missing from the program list")
     age = _list_age(scan)
     if age is not None and age > 15 and "security-updates" not in findings \
             and scan.complete("upgradable"):
@@ -414,6 +514,7 @@ def _witnesses(scan, findings, bad) -> None:
     """Every finding needs something in the raw output that shows it."""
     seen, _ = scan.sockets()
     outside = {f"{s['proto']}/{s['port']}" for s in seen if not s["local"]}
+    rows = {f"{r.get('proto')}/{r.get('port')}" for r in scan.programs() if r and r.get("seen") is True}
     enabled = scan.text("enabled_services")
     wall = scan.firewall()
     age = _list_age(scan)
@@ -440,6 +541,11 @@ def _witnesses(scan, findings, bad) -> None:
             ok = bool(outside)
         elif kind == "unknown-programs":
             ok = set(rest.split(",")) <= outside
+        elif kind == "program":
+            ok = set(rest.split(":")[-1].split(",")) <= outside & rows
+        elif kind in ("file-changed", "file-deleted", "editable-by-user", "old-version-running"):
+            ok = any(_file_trouble(r) == kind and f"{r.get('proto')}/{r.get('port')}" in rest.split(",")
+                     for r in filter(None, scan.programs()))
         elif kind == "next-start":
             ok = any(re.search(rf"^{re.escape(u)}(\.service)?\s+enabled", enabled, re.M)
                      for u in UNITS)
@@ -474,6 +580,14 @@ def _severity_ok(f: dict, ports: list, scan) -> bool:
     if kind == "unknown-programs":
         everyone = any(p["reach"] == "everyone" for p in ports if p["result"] == kind)
         return f["severity"] == ("medium" if everyone else "low")
+    if kind == "program":
+        places = set(rest.split(":")[-1].split(","))
+        here = [p for p in ports if p["result"] == "program" and f"{p['proto']}/{p['port']}" in places]
+        lines = {p["line"] for p in here}
+        rows = [r for s in scan.sockets()[0] if s["line"] in lines for r in scan.behind(s)]
+        base = "low" if rows and all(map(_trustworthy, rows)) else "medium"
+        everyone = any(p["reach"] == "everyone" for p in here)
+        return f["severity"] == (base if everyone else LEVELS[LEVELS.index(base) - 1])
     return f["severity"] in FIXED.get(kind, set())
 
 
@@ -485,7 +599,8 @@ def _verdict(report, bad) -> None:
     for f in report["findings"]:
         if not _severity_ok(f, report["ports"], scan):
             bad.append(f"the severity of '{f['title']}' does not follow the rules")
-    gaps = [c for c in report["checks"] if c["state"] == "unknown" and c["id"] in ESSENTIAL]
+    essential = ESSENTIAL | ({"programs"} if scan.saw_everyone() or scan.as_root() else set())
+    gaps = [c for c in report["checks"] if c["state"] == "unknown" and c["id"] in essential]
     expected = "at_risk" if {"critical", "high"} & set(levels) else \
         "needs_attention" if "medium" in levels else "incomplete" if gaps else "good"
     if report["overall"] != expected:

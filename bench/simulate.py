@@ -14,6 +14,7 @@ whether the severity table is wise.
 
 from __future__ import annotations
 
+import json
 import random
 import sys
 from dataclasses import dataclass, field
@@ -22,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import knowledge as k  # noqa: E402
-from collectors import COLLECTORS, Observation  # noqa: E402
+from collectors import COLLECTORS, PROGRAMS as PORT_PROGRAMS, PROGRAMS_READS, Observation  # noqa: E402
 
 NOW = 1_798_000_000          # 22 December 2026
 DAY = 86400
@@ -40,11 +41,27 @@ PROGRAMS = {
 }
 STRANGERS = [("tcp", 3000), ("tcp", 8080), ("tcp", 8000), ("tcp", 4444), ("udp", 9999)]
 QUIET = [("udp", 5353, "avahi-daemon"), ("udp", 68, "NetworkManager"), ("udp", 41641, "firefox")]
-APPS = [("tcp", 1716, "gsconnect"), ("udp", 57621, "spotify"), ("tcp", 22000, "syncthing")]
+APPS = [("tcp", 1716, "kdeconnectd"), ("udp", 57621, "spotify"), ("tcp", 22000, "syncthing")]
 BOOT = {"ssh": ["ssh.service"], "smb": ["smbd.service", "nmbd.service"], "rdp": ["xrdp.service"],
         "ftp": ["vsftpd.service"], "rpcbind": ["rpcbind.service"]}
 BASE_UNITS = ["NetworkManager.service", "cron.service", "ufw.service", "gdm.service",
               "unattended-upgrades.service", "systemd-resolved.service", "cups.socket", "dbus.socket"]
+
+# program -> (package, account number). Everything else is made up on the spot.
+PACKAGED = {
+    "sshd": ("openssh-server", 0), "smbd": ("samba", 0), "nmbd": ("samba", 0), "xrdp": ("xrdp", 121),
+    "x11vnc": ("x11vnc", 1000), "redis-server": ("redis-server", 122), "postgres": ("postgresql-16", 123),
+    "mysqld": ("mysql-server-8.0", 124), "mongod": ("mongodb-org-server", 125), "dockerd": ("docker-ce", 0),
+    "telnetd": ("telnetd", 0), "vsftpd": ("vsftpd", 0), "cups-browsed": ("cups-browsed", 0),
+    "cupsd": ("cups-daemon", 0), "rpcbind": ("rpcbind", 126), "apache2": ("apache2-bin", 0),
+    "avahi-daemon": ("avahi-daemon", 127), "NetworkManager": ("network-manager", 0),
+    "firefox": ("firefox", 1000), "docker-proxy": ("docker-ce", 0),
+}
+FROM_ADDED_REPOSITORY = {"mongod", "dockerd", "docker-proxy", "firefox"}
+# What a program without a rule of its own can turn out to be.
+ORIGINS = ("distribution", "distribution-own", "older", "added", "single", "by-hand", "personal", "script",
+           "module", "unnamed", "temporary", "snap", "container", "private")
+TROUBLES = ("changed", "changed-now", "deleted", "old", "editable")
 
 
 @dataclass
@@ -56,6 +73,9 @@ class Listener:
     service: str = ""   # "" = quiet, app or stranger
     kind: str = "service"   # service | quiet | app | stranger
     docker: bool = False
+    origin: str = "packaged"    # packaged, or one of ORIGINS
+    trouble: str = ""           # "", or one of TROUBLES
+    name: str = ""              # its file name, when that differs from the program
 
 
 @dataclass
@@ -115,6 +135,18 @@ def draw(rng: random.Random) -> State:
         s.listeners.append(Listener(proto, port, "any", program, kind="quiet"))
     for proto, port, program in rng.sample(APPS, rng.choice([0, 0, 1])):
         s.listeners.append(Listener(proto, port, "any", program, kind="app"))
+    for x in s.listeners:
+        if x.kind == "stranger":
+            x.origin = rng.choice(ORIGINS)
+            x.name = rng.choice(["server", f"tool{x.port}"])       # two may be the same program
+        elif not x.docker and rng.random() < 0.1:
+            x.origin = rng.choice(["by-hand", "personal", "temporary"])
+            if x.kind == "app" and rng.random() < 0.5:
+                x.name = "listener"                  # sits on an app's port, is not that app
+        if not x.docker and x.origin not in ("module", "unnamed", "snap", "container", "private") \
+                and rng.random() < 0.12:
+            x.trouble = rng.choice(TROUBLES if x.origin not in ("by-hand", "personal", "temporary", "script")
+                                   else ("deleted", "editable"))
     for _ in range(rng.choice([0, 1, 2, 4, 8])):
         ports = rng.choice([[], [(rng.choice([22, 445, 139, 3389, 5900, 80, 3000, 8080, 6379]),) * 2],
                             [(80, 80), (443, 443)], [(5900, 5910)], [(1, 1024)]])
@@ -166,6 +198,64 @@ def _ss(s: State) -> str:
         out.append(f"{x.proto:<5} {state:<6} 0      128    {_BIND[x.where] + ':' + str(x.port):>18} "
                    f"{peer:>18}    {who}".rstrip())
     return "\n".join(out)
+
+
+def account_of(x: Listener) -> int:
+    if x.trouble == "editable" or x.docker:
+        return 0                                     # only a program of root's is worth taking over
+    if x.kind == "stranger":
+        return {"distribution": 130, "older": 131, "distribution-own": 1000, "added": 0, "single": 132,
+                "by-hand": 0, "container": 0}.get(x.origin, 1000)
+    return PACKAGED[x.program][1] if x.program in PACKAGED else 1000
+
+
+def _program_rows(s: State) -> list[dict]:
+    """What the collector would say about each socket, from the state alone."""
+    rows = []
+    for i, x in enumerate(s.listeners):
+        uid, address = account_of(x), {"star": "::"}.get(x.where, _BIND[x.where].strip("[]"))
+        account = {0: "root", 1000: "med"}.get(uid, "service")
+        row = {"proto": x.proto, "address": address, "port": x.port, "account": account, "seen": False}
+        rows.append(row)
+        if not s.root and uid != 1000:
+            continue
+        name = x.name or x.program
+        folder = {"by-hand": "/usr/local/bin", "personal": "/home/med/bin", "script": "/home/med/app",
+                  "temporary": "/tmp/build", "snap": "/snap/tool/12/bin", "private": "/tmp/.mount_x"}.get(
+                      x.origin, "/usr/bin")
+        path = f"{folder}/{name}"
+        row.update(seen=True, pid=900 + i, uid=uid, file=path, unit=f"{name}.service" if uid < 1000 else "",
+                   inside={"snap": "snap", "container": "podman"}.get(x.origin, ""),
+                   state={"private": "elsewhere", "container": "elsewhere"}.get(x.origin, "same"),
+                   changeable_by="med" if x.origin in ("personal", "script", "temporary") else
+                   "unknown" if x.origin in ("private", "container") else "root")
+        if x.origin in ("script", "module", "unnamed"):
+            row.update(file="/usr/bin/python3.12", runs={"script": path + ".py", "module": "-m http.server",
+                                                         "unnamed": ""}[x.origin])
+        if x.origin in ("personal", "by-hand", "script", "temporary"):
+            row["package"] = ""
+        elif x.origin not in ("module", "unnamed", "snap", "container", "private"):
+            row.update(package=PACKAGED.get(x.program, (name, 0))[0], version="1.0-1", intact=True,
+                       about="a tool that does something",
+                       origin={"older": "distribution, another version", "added": "another repository",
+                               "single": "no repository"}.get(
+                                   x.origin, "another repository" if x.program in FROM_ADDED_REPOSITORY
+                                   else "distribution"))
+        if x.trouble == "changed":
+            row["intact"] = False
+        elif x.trouble in ("old", "changed-now"):
+            row.update(state="replaced", intact=False, intact_now=x.trouble == "old")
+        elif x.trouble == "editable":
+            row["changeable_by"] = "med"
+        elif x.trouble == "deleted":
+            row.update(state="deleted", changeable_by="unknown")
+            for key in ("package", "version", "about", "origin", "intact"):
+                row.pop(key, None)
+        if x.program == "sshd" and x.origin == "packaged":       # systemd opened it and still holds it
+            rows.append({**row, "pid": 1, "file": "/usr/lib/systemd/systemd", "package": "systemd",
+                         "unit": "init.scope", "state": "same", "intact": True, "changeable_by": "root",
+                         "origin": "distribution"})
+    return rows
 
 
 def _ufw(s: State) -> str:
@@ -263,7 +353,9 @@ def observations(s: State) -> list[Observation]:
         "active_services": _ran("active_services", "\n".join(
             f"{u:<40} loaded active running Some description" for u in dict.fromkeys(active))),
     }
-    return [ran[name] for name in COLLECTORS]
+    return [ran[name] for name in COLLECTORS] + [Observation(
+        PORT_PROGRAMS, "", PROGRAMS_READS, "\n".join(json.dumps(r) for r in _program_rows(s)), True, "ran", 0,
+        "" if s.root else "143 processes belong to other accounts and could not be looked at")]
 
 
 # ---------- the right answer, from the state alone ----------
@@ -315,6 +407,51 @@ def _ssh_severity(s: State) -> str:
     return "info" if s.ssh[0] == "no" else "high" if s.ssh[1] == "yes" else "medium"
 
 
+_KINDS = {"packaged": "distribution", "distribution-own": "distribution", "older": "distribution-older",
+          "added": "other-repository", "single": "no-repository", "script": "personal", "private": "private"}
+
+
+def _program_truth(s: State, strangers: dict, reachable: dict) -> dict[str, str]:
+    """The findings about programs that can be named, and about their files."""
+    out: dict[str, str] = {}
+    groups: dict[tuple, list] = {}
+    for x, who in strangers.values():
+        kind = "container" if x.docker else "unlisted" if x.trouble == "deleted" else \
+            "personal" if x.origin == "by-hand" and x.trouble == "editable" else _KINDS.get(x.origin, x.origin)
+        if x.origin == "packaged" and x.program in FROM_ADDED_REPOSITORY and kind == "distribution":
+            kind = "other-repository"
+        groups.setdefault((kind, _file_of(x)), []).append((x, who))
+    for (kind, _), hits in groups.items():
+        limited = all(kind.startswith("distribution") and not x.trouble and 0 < account_of(x) < 1000
+                      for x, _ in hits)
+        everyone = any(who == "everyone" for _, who in hits)
+        ports = sorted((x.proto, x.port) for x, _ in hits)
+        out[f"program:{kind}:" + ",".join(f"{a}/{b}" for a, b in ports)] = _step(
+            "low" if limited else "medium", "everyone" if everyone else "some")
+    names = {"changed": "file-changed", "changed-now": "file-changed", "deleted": "file-deleted",
+             "old": "old-version-running", "editable": "editable-by-user"}
+    troubled: dict[tuple, list] = {}
+    for x in s.listeners:
+        if (s.root or account_of(x) == 1000) and not x.docker and x.origin not in ("snap", "container"):
+            # A program root runs from a folder of the user's needs no other mishap.
+            trouble = x.trouble or ("editable" if account_of(x) == 0 and x.origin in ("personal", "temporary") else "")
+            if trouble:
+                troubled.setdefault((names[trouble], _file_of(x)), []).append(x)
+    for (name, _), group in troubled.items():
+        ports = sorted((x.proto, x.port) for x in group)
+        out[f"{name}:" + ",".join(f"{a}/{b}" for a, b in ports)] = {
+            "file-changed": "high", "old-version-running": "medium" if any(p in reachable for p in ports)
+            else "low"}.get(name, "medium")
+    return out
+
+
+def _file_of(x: Listener) -> tuple:
+    return x.origin if x.origin in ("module", "unnamed") else (
+        {"packaged": "/usr/bin", "distribution": "/usr/bin", "distribution-own": "/usr/bin", "older": "/usr/bin",
+         "added": "/usr/bin", "single": "/usr/bin", "container": "/usr/bin"}.get(x.origin, x.origin),
+        x.name or x.program)
+
+
 def truth(s: State) -> dict[str, str]:
     """finding id -> severity"""
     out: dict[str, str] = {}
@@ -327,19 +464,35 @@ def truth(s: State) -> dict[str, str]:
         out["firewall-open"] = "medium"
 
     reached: dict[str, str] = {}
-    strangers, apps = {}, False
+    strangers, named, reachable, apps = {}, {}, {}, False
     for x in s.listeners:
         who = who_can_reach(s, x.proto, x.port, x.where, x.docker)
-        if who == "nobody" or x.kind == "quiet":
+        if who == "nobody":
             continue
-        if x.kind == "stranger":
-            strangers[f"{x.proto}/{x.port}"] = who
+        reachable[(x.proto, x.port)] = who
+        seen = s.root or account_of(x) == 1000
+        # Nobody installed it: then its port number does not make it harmless.
+        loose = seen and x.origin in ("by-hand", "personal", "temporary") and x.trouble != "deleted"
+        if x.kind == "stranger" or loose and (
+                x.kind == "quiet" and x.port != 41641 or x.name == "listener"
+                or x.service in ("web", "printing", "rpcbind")):
+            if x.port == 57621:
+                continue             # inside the range browsers and calls take UDP ports from
+            if seen:
+                named[f"{x.proto}/{x.port}"] = (x, who)
+            else:
+                strangers[f"{x.proto}/{x.port}"] = who
+        elif x.kind == "quiet":
+            pass
         elif x.kind == "app":
             apps = True
         else:
             service = x.service
             if x.port == 2222 and (not s.root or x.docker):     # only the program name says it is SSH
-                strangers["tcp/2222"] = who
+                if s.root:
+                    named["tcp/2222"] = (x, who)
+                else:
+                    strangers["tcp/2222"] = who
                 continue
             if service not in reached or worst[who] < worst[reached[service]]:
                 reached[service] = who
@@ -351,6 +504,7 @@ def truth(s: State) -> dict[str, str]:
             "medium", "everyone" if "everyone" in strangers.values() else "unsure")
     if apps:
         out["desktop-apps"] = "info"
+    out.update(_program_truth(s, named, reachable))
 
     main_ports = {"ssh": [22], "smb": [139, 445], "rdp": [3389], "ftp": [21], "rpcbind": [111]}
     for service in s.waiting:

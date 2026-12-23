@@ -20,6 +20,7 @@ reach the report go through safe_name() first.
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -64,6 +65,30 @@ class Socket:
 
 
 @dataclass(frozen=True)
+class Program:
+    """The program behind a port, as far as this computer can tell."""
+    seen: bool = False
+    account: str = ""
+    uid: int = -1
+    file: str = ""
+    runs: str | None = None        # for an interpreter: its script, or "" when not visible
+    unit: str = ""
+    inside: str = ""
+    state: str = ""
+    changeable_by: str = "unknown"
+    package: str | None = None     # "" = no package installed it; None = not looked up
+    about: str = ""
+    origin: str = ""
+    intact: bool | None = None
+    intact_now: bool | None = None
+
+    @property
+    def subject(self) -> str:
+        """The file that matters: the script, if an interpreter runs one."""
+        return self.runs or self.file
+
+
+@dataclass(frozen=True)
 class FirewallRule:
     action: str              # allow | deny | skip
     families: tuple
@@ -94,6 +119,19 @@ def safe_name(text: str) -> str:
     """A name from the machine, or a placeholder. The only way scan text enters
     a sentence in the report."""
     return text if _NAME.match(text) else "(unprintable name)"
+
+
+_PATH = re.compile(r"/[A-Za-z0-9 _.@:+,=~/\\-]{0,159}\Z")
+_SENTENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.,:;'+/()&-]{2,99}\Z")
+
+
+def safe_path(text: str) -> str:
+    return text if _PATH.match(text) else "(a path with unusual characters)"
+
+
+def safe_sentence(text: str) -> str:
+    """A package's description of itself, or "" when it is anything but plain."""
+    return text if _SENTENCE.match(text) and not _PLANTED.search(text) else ""
 
 
 @dataclass
@@ -256,6 +294,50 @@ def read_sockets(raw: Raw, interfaces: Fact) -> Fact:
     if fact.known and raw.exit_code != 0:
         fact.state, fact.why = PARTIAL, "the command stopped with an error"
     return fact
+
+
+_PROGRAM_FIELDS = {
+    "proto": str, "address": str, "port": int, "account": str, "seen": bool, "pid": int, "uid": int,
+    "file": str, "runs": str, "unit": str, "inside": str, "state": str, "changeable_by": str,
+    "package": str, "version": str, "about": str, "origin": str,
+}
+_ORIGINS = ("", "distribution", "distribution, another version", "no repository", "another repository")
+
+
+def _program(line: str) -> tuple | None:
+    """((proto, address, port), Program) from one line, or None if it does not fit."""
+    try:
+        d = json.loads(line)
+        ip = ipaddress.ip_address(d["address"])
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return None
+    if any(type(value) is not _PROGRAM_FIELDS.get(key) for key, value in d.items()
+           if key not in ("intact", "intact_now")):
+        return None
+    if any(d.get(key) not in (True, False, None) for key in ("intact", "intact_now")) \
+            or d.get("proto") not in ("tcp", "udp") or not 0 < d.get("port", 0) < 65536 \
+            or not {"account", "seen"} <= set(d) \
+            or d["seen"] and (not {"uid", "file", "state", "changeable_by"} <= set(d)
+                              or d["state"] not in ("same", "replaced", "deleted", "elsewhere")
+                              or d.get("origin", "") not in _ORIGINS or not d["file"]):
+        return None
+    keep = {key: d[key] for key in Program.__dataclass_fields__ if key in d}
+    return (d["proto"], str(ip), d["port"]), Program(**keep)
+
+
+def read_programs(raw: Raw) -> Fact:
+    """(proto, address, port) -> the programs holding it"""
+    if not raw.ran or raw.exit_code != 0:
+        return _unknown(raw.why or "the programs behind the ports could not be looked up")
+    found: dict = {}
+    odd = []
+    for n, line in enumerate(raw.lines, 1):
+        entry = _program(line) if len(line) <= 4 * MAX_LINE else None
+        if entry is None:
+            odd.append(n)
+        else:
+            found.setdefault(entry[0], []).append(entry[1])
+    return _finish(found, odd, raw)
 
 
 _UFW_RULE = re.compile(r"(?P<to>\S.*?) (?P<action>ALLOW|DENY|REJECT|LIMIT)(?: (?P<way>IN|OUT|FWD))? "
@@ -599,6 +681,8 @@ class Machine:
     active: Fact
     logins: Fact
     release: Fact
+    programs: Fact
+    full_view: bool            # could the programs of every account be looked at?
     timers_listed: bool
     ports_by_root: bool
     planted: list
@@ -642,10 +726,12 @@ def read_machine(observations: list) -> Machine:
         active=active,
         logins=read_logins(raw("recent_logins")),
         release=read_release(raw("os_release")),
+        programs=read_programs(raw("port_programs")),
+        full_view=raw("port_programs").ran and "belong to other accounts" not in raw("port_programs").errors,
         timers_listed=bool(enabled_obs and "timer" in enabled_obs.command),
         ports_by_root=raw("firewall_rules").ran and raw("firewall_rules").exit_code == 0
         and bool(ports_obs and re.search(r"-\S*p", ports_obs.command)),
         planted=find_planted_text(observations),
-        old_helper=any(o.status == "" for o in observations),
+        old_helper=any(o.status == "" for o in observations) or "port_programs" not in by_name,
         evidence=raws,
     )

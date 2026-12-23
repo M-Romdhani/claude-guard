@@ -231,7 +231,8 @@ class Network(Base):
         self.assert_found(report, firewall_off="medium")
 
     def test_an_unknown_program_is_asked_about(self):
-        report = scan(State(firewall="off", listeners=[Listener("tcp", 4444, "any", "node", kind="stranger")]))
+        report = scan(State(firewall="off", root=False, listeners=[
+            Listener("tcp", 4444, "any", "node", kind="stranger", origin="single")]))
         self.assertEqual(found(report)["unknown-programs:tcp/4444"], "medium")
 
 
