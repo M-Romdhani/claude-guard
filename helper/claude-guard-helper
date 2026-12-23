@@ -4,14 +4,14 @@
 THE CENTRAL RULE: this helper never accepts a command to run.
 
 It accepts an *action id* from a fixed table and, for parameterised actions, a
-value checked against an allowlist. The command string the model wrote is used
+value checked against an allowlist. The command string in a report is used
 to *look up* an action and is otherwise thrown away -- it is displayed to the
 human, never executed.
 
 That is the difference between this and a sudo wrapper. The CLI's FORBIDDEN
 deny-list is a backstop and fails open: anything nobody thought of gets through.
 An allowlist fails closed. A GUI that can run privileged commands needs the
-stronger of the two, because the string originates from a language model.
+stronger of the two, because a report is a file and a file can be tampered with.
 
 Exit codes: 0 ok, 2 unknown action, 3 rejected parameter, 4 command failed.
 """
@@ -33,7 +33,7 @@ HELPER_LIB = "/usr/libexec/claude-guard"
 
 # Units this helper will stop or mask. Network-facing or clearly leftover
 # services only -- never anything the desktop or boot depends on. Adding a unit
-# here is a security decision; do not widen it to "any unit the model names".
+# here is a security decision; do not widen it to "any unit a report names".
 UNIT_ALLOWLIST = {
     "smbd", "nmbd", "samba-ad-dc",       # file sharing / domain controller
     "gnome-remote-desktop", "vino-server", "xrdp",
@@ -103,10 +103,10 @@ def resolve(binary: str) -> str:
 def collect() -> int:
     """Run the read-only collectors as root and print them as JSON.
 
-    Only collection happens here. The API call and the parsing of whatever comes
-    back are done by the unprivileged caller -- root reads the machine, but never
-    parses anything that arrived over the network. That separation is the reason
-    this action exists at all rather than simply running the whole scan as root.
+    Only collection happens here. Parsing and judging are done by the
+    unprivileged caller -- some of this output is text other people can choose,
+    and root has no reason to interpret it. That separation is why this action
+    exists at all rather than simply running the whole scan as root.
     """
     lib = os.path.join(HELPER_LIB, "collectors.py")
     try:

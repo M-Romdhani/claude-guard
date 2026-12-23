@@ -5,10 +5,11 @@ Without this the app re-lists everything after every scan and you cannot tell
 security tool that ambiguity is the worst failure it has: it lets someone
 believe they are finished when they are not.
 
-Findings carry no id of their own, and the model rewrites titles between runs,
-so a title hash would churn. The key is derived from what the fix *does* -- the
-helper action ids it maps to -- which stays the same however the finding is
-phrased. Only when nothing maps do we fall back to hashing the command text.
+The rules give every finding a stable id, and that id is the key. Decisions
+saved before the rules existed were keyed on what the fix does (the helper
+actions it maps to), because the model reworded its titles between runs. Those
+are still found: a finding with no decision under its own id is looked up by
+its fix, and saving a new decision moves it to the id.
 """
 
 from __future__ import annotations
@@ -35,6 +36,13 @@ STATE_FILE = (
 
 
 def key_for(finding: dict) -> str:
+    """The finding's own id, or the older fix-based key for older reports."""
+    if finding.get("id"):
+        return "rule:" + finding["id"]
+    return _fix_key(finding)
+
+
+def _fix_key(finding: dict) -> str:
     cmd = (finding.get("fix_command") or "").strip()
     plan = actions.plan(cmd) if cmd else None
     if plan:
@@ -43,35 +51,67 @@ def key_for(finding: dict) -> str:
     return "sha:" + hashlib.sha256(basis.encode()).hexdigest()[:16]
 
 
+def _what_it_does(fix_key: str) -> frozenset:
+    """An older key as a set of effects, so that "smbd nmbd" and "nmbd smbd",
+    disable and mask, or an upgrade with and without a refresh are one thing."""
+    if fix_key.startswith(("sha:", "rule:")):
+        return frozenset({fix_key})
+    steps = {("stop:" + s.split(":", 1)[1]) if s.startswith(("service-disable:", "service-mask:")) else s
+             for s in fix_key.split("|")}
+    return frozenset(steps - {"apt-update:"} or steps)
+
+
+def _find(finding: dict, data: dict) -> str | None:
+    """The key this finding's decision is stored under, if there is one."""
+    key = key_for(finding)
+    if key in data:
+        return key
+    if finding.get("id"):
+        wanted = _what_it_does(_fix_key(finding))
+        for old in data:
+            if not old.startswith("rule:") and _what_it_does(old) == wanted:
+                return old
+    return None
+
+
 def load() -> dict:
     try:
-        return json.loads(STATE_FILE.read_text())
+        data = json.loads(STATE_FILE.read_text())
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
 
 
-def record(finding: dict, status: str) -> None:
-    data = load()
-    data[key_for(finding)] = {
-        "status": status,
-        "title": finding.get("title", ""),
-        "when": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-    }
+def _save(data: dict) -> None:
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = STATE_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2))
     tmp.replace(STATE_FILE)
 
 
+def record(finding: dict, status: str) -> None:
+    data = load()
+    if (old := _find(finding, data)) is not None:
+        del data[old]
+    data[key_for(finding)] = {
+        "status": status,
+        "title": finding.get("title", ""),
+        "when": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    _save(data)
+
+
 def forget(finding: dict) -> None:
     data = load()
-    if data.pop(key_for(finding), None) is not None:
-        STATE_FILE.write_text(json.dumps(data, indent=2))
+    if (key := _find(finding, data)) is not None:
+        del data[key]
+        _save(data)
 
 
 def status_of(finding: dict, data: dict | None = None) -> str | None:
-    entry = (data if data is not None else load()).get(key_for(finding))
-    return entry["status"] if entry else None
+    data = data if data is not None else load()
+    key = _find(finding, data)
+    return data[key]["status"] if key else None
 
 
 def annotate(findings: list[dict]) -> dict[str, tuple[str, str]]:
@@ -85,7 +125,7 @@ def annotate(findings: list[dict]) -> dict[str, tuple[str, str]]:
     now = datetime.now(timezone.utc)
     out = {}
     for f in findings:
-        entry = data.get(key_for(f))
+        entry = data.get(_find(f, data) or "")
         if not entry:
             continue
         when = entry.get("when", "")

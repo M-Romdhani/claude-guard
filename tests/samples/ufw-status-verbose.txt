@@ -1,0 +1,24 @@
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), disabled (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+22/tcp (OpenSSH)           ALLOW IN    Anywhere                  
+80,443/tcp                 ALLOW IN    Anywhere                  
+445/tcp                    ALLOW IN    192.168.0.0/16            
+Anywhere                   ALLOW IN    192.168.1.5 53/udp        
+2222/tcp                   LIMIT IN    Anywhere                   # my ssh ALLOW IN trick
+23                         DENY IN     Anywhere                  
+5432 on lo                 ALLOW IN    Anywhere                  
+6000:6007/tcp              ALLOW IN    Anywhere                  
+192.0.2.2 8080/tcp         ALLOW IN    Anywhere                  
+9000/tcp                   ALLOW IN    Anywhere                   (log)
+Anywhere                   ALLOW IN    10.0.0.0/8/tcp            
+25                         REJECT IN   Anywhere                  
+
+25/tcp                     ALLOW OUT   Anywhere                  
+
+Anywhere on docker0        ALLOW FWD   Anywhere on eth0          
+
