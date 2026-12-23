@@ -1,0 +1,222 @@
+[
+ {
+  "name": "clock",
+  "description": "Current time, so the same scan always gives the same report",
+  "command": "date -u +%s",
+  "output": "1798000000",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "kernel",
+  "description": "Running kernel version",
+  "command": "uname -r",
+  "output": "6.8.0-90-generic",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "os_release",
+  "description": "Distribution and version",
+  "command": "cat /etc/os-release",
+  "output": "PRETTY_NAME=\"Ubuntu 24.04.3 LTS\"\nVERSION_CODENAME=noble\nID=ubuntu\nUBUNTU_CODENAME=noble",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "addresses",
+  "description": "Network interfaces and their addresses",
+  "command": "ip -brief address show",
+  "output": "lo               UNKNOWN        127.0.0.1/8 ::1/128 \nwlp2s0           UP             192.168.1.10/24 fe80::1c2:3ff:fe04:506/64 \nvirbr0           DOWN           192.168.122.1/24 ",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "listening_ports",
+  "description": "Sockets the machine is listening on. Addresses on 127.0.0.1/::1 are local-only; 0.0.0.0/[::] are reachable from the network.",
+  "command": "ss -tulnp",
+  "output": "Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess\nudp   UNCONN 0      128          0.0.0.0:5353          0.0.0.0:*    users:((\"avahi-daemon\",pid=900,fd=7))\ntcp   LISTEN 0      128         127.0.0.1:631          0.0.0.0:*    users:((\"cupsd\",pid=901,fd=7))\ntcp   LISTEN 0      128         0.0.0.0:22000          0.0.0.0:*    users:((\"syncthing\",pid=902,fd=7))",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_rules",
+  "description": "Live ufw rule set (needs root; may be denied)",
+  "command": "ufw status verbose",
+  "output": "Status: active\nLogging: on (low)\nDefault: deny (incoming), allow (outgoing), disabled (routed)\nNew profiles: skip\n\nTo                         Action      From\n--                         ------      ----\n22000/tcp                  ALLOW IN    Anywhere                   # syncthing\n22000/tcp (v6)             ALLOW IN    Anywhere (v6)              # syncthing",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_config",
+  "description": "Whether ufw is set to be on, and what it does by default",
+  "command": "cat /etc/ufw/ufw.conf /etc/default/ufw",
+  "output": "# /etc/ufw/ufw.conf\nENABLED=yes\nLOGLEVEL=low\nIPV6=yes\nDEFAULT_INPUT_POLICY=\"DROP\"\nDEFAULT_OUTPUT_POLICY=\"ACCEPT\"",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "ssh_settings",
+  "description": "Effective SSH server settings (needs root; may be denied)",
+  "command": "sshd -T",
+  "output": "port 22\npermitrootlogin no\npasswordauthentication yes\nkbdinteractiveauthentication no\npermitemptypasswords no",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "dpkg_health",
+  "description": "Half-installed packages (empty output = healthy)",
+  "command": "dpkg -C",
+  "output": "",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "upgradable",
+  "description": "Packages with pending updates",
+  "command": "apt list --upgradable",
+  "output": "Listing...",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "WARNING: apt does not have a stable CLI interface. Use with caution in scripts.",
+  "truncated": false
+ },
+ {
+  "name": "apt_freshness",
+  "description": "When the update list was last refreshed",
+  "command": "stat -c %Y %n /var/lib/apt/periodic/update-success-stamp /var/lib/apt/lists",
+  "output": "1797956800 /var/lib/apt/periodic/update-success-stamp\n1797949600 /var/lib/apt/lists",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "reboot_required",
+  "description": "Pending-reboot marker",
+  "command": "cat /var/run/reboot-required",
+  "output": "",
+  "ok": false,
+  "status": "ran",
+  "exit_code": 1,
+  "errors": "cat: /var/run/reboot-required: No such file or directory",
+  "truncated": false
+ },
+ {
+  "name": "reboot_packages",
+  "description": "Packages waiting for that reboot",
+  "command": "cat /var/run/reboot-required.pkgs",
+  "output": "",
+  "ok": false,
+  "status": "ran",
+  "exit_code": 1,
+  "errors": "cat: /var/run/reboot-required.pkgs: No such file or directory",
+  "truncated": false
+ },
+ {
+  "name": "auto_updates",
+  "description": "Automatic update settings, all files merged",
+  "command": "apt-config dump APT::Periodic",
+  "output": "APT::Periodic \"\";\nAPT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"1\";",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "sudo_group",
+  "description": "Accounts holding sudo rights",
+  "command": "getent group sudo",
+  "output": "sudo:x:27:med",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "lan_neighbours",
+  "description": "Other devices seen on the local network",
+  "command": "ip neigh show",
+  "output": "192.168.1.1 dev wlp2s0 lladdr 00:00:5e:00:53:01 REACHABLE",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "recent_logins",
+  "description": "Recent login history, with addresses",
+  "command": "last -i -n 20",
+  "output": "med      tty2         0.0.0.0          Mon Dec 21 09:00   still logged in\nreboot   system boot  0.0.0.0          Mon Dec 21 08:59   still running\n\nwtmp begins Mon Dec  1 08:00:00 2026",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "enabled_services",
+  "description": "Services, sockets and timers set to start automatically at next boot. One listed here but NOT currently listening may still open a network port after a reboot.",
+  "command": "systemctl list-unit-files --type=service,socket,timer --state=enabled --no-pager --no-legend",
+  "output": "NetworkManager.service                   enabled enabled\ncron.service                             enabled enabled\nufw.service                              enabled enabled\ngdm.service                              enabled enabled\nunattended-upgrades.service              enabled enabled\nsystemd-resolved.service                 enabled enabled\ncups.socket                              enabled enabled\ndbus.socket                              enabled enabled\napt-daily.timer                          enabled enabled\napt-daily-upgrade.timer                  enabled enabled",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "active_services",
+  "description": "Services and sockets running now",
+  "command": "systemctl list-units --type=service,socket --state=active --no-pager --no-legend --plain",
+  "output": "NetworkManager.service                   loaded active running Some description\ncron.service                             loaded active running Some description\nufw.service                              loaded active running Some description\ngdm.service                              loaded active running Some description\nunattended-upgrades.service              loaded active running Some description\nsystemd-resolved.service                 loaded active running Some description\ncups.socket                              loaded active running Some description\ndbus.socket                              loaded active running Some description",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "port_programs",
+  "description": "The program behind each open port: which file it runs, which package installed that file, whether the file is still as installed, and who could change it. Programs of other accounts need administrator rights.",
+  "command": "read /proc and the package database",
+  "output": "{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 5353, \"account\": \"service\", \"seen\": true, \"pid\": 900, \"uid\": 127, \"file\": \"/usr/bin/avahi-daemon\", \"unit\": \"avahi-daemon.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"avahi-daemon\", \"version\": \"1.0-1\", \"intact\": true, \"about\": \"a tool that does something\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 631, \"account\": \"root\", \"seen\": true, \"pid\": 901, \"uid\": 0, \"file\": \"/usr/bin/cupsd\", \"unit\": \"cupsd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"cups-daemon\", \"version\": \"1.0-1\", \"intact\": true, \"about\": \"a tool that does something\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 22000, \"account\": \"med\", \"seen\": true, \"pid\": 902, \"uid\": 1000, \"file\": \"/usr/bin/syncthing\", \"unit\": \"\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"syncthing\", \"version\": \"1.0-1\", \"intact\": true, \"about\": \"a tool that does something\", \"origin\": \"distribution\"}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ }
+]

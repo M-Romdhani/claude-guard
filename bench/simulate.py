@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import knowledge as k  # noqa: E402
-from collectors import COLLECTORS, PROGRAMS as PORT_PROGRAMS, PROGRAMS_READS, Observation  # noqa: E402
+from collectors import COLLECTORS, PROGRAMS as PORT_PROGRAMS, PROGRAMS_DESCRIPTION, PROGRAMS_READS, Observation  # noqa: E402,E501
 
 NOW = 1_798_000_000          # 22 December 2026
 DAY = 86400
@@ -315,7 +315,7 @@ def observations(s: State) -> list[Observation]:
                           "wlp2s0           UP             192.168.1.10/24 fe80::1c2:3ff:fe04:506/64 \n"
                           "virbr0           DOWN           192.168.122.1/24 "),
         "listening_ports": _ran("listening_ports", _ss(s)),
-        "firewall_rules": Observation("firewall_rules", "", "ufw status verbose", "", False, "missing",
+        "firewall_rules": Observation("firewall_rules", COLLECTORS["firewall_rules"][0], "ufw status verbose", "", False, "missing",
                                       None, "ufw is not installed") if s.firewall == "absent" else
         _ran("firewall_rules", _ufw(s)) if s.root else _ran("firewall_rules", "", 1, denied),
         "firewall_config": _ran("firewall_config", "", 1, missing.format("/etc/ufw/ufw.conf"))
@@ -354,7 +354,7 @@ def observations(s: State) -> list[Observation]:
             f"{u:<40} loaded active running Some description" for u in dict.fromkeys(active))),
     }
     return [ran[name] for name in COLLECTORS] + [Observation(
-        PORT_PROGRAMS, "", PROGRAMS_READS, "\n".join(json.dumps(r) for r in _program_rows(s)), True, "ran", 0,
+        PORT_PROGRAMS, PROGRAMS_DESCRIPTION, PROGRAMS_READS, "\n".join(json.dumps(r) for r in _program_rows(s)), True, "ran", 0,
         "" if s.root else "143 processes belong to other accounts and could not be looked at")]
 
 
@@ -530,7 +530,7 @@ def truth(s: State) -> dict[str, str]:
         out["support-ended"] = "high"
     if s.broken:
         out["broken-packages"] = "medium"
-    if any(a == "8.8.4.4" for _, a in s.logins):
+    if any(not a.startswith("192.168.") for _, a in s.logins):
         out["remote-login-public"] = "low"
     if len(s.admins) > 1:
         out["several-admins"] = "info"
