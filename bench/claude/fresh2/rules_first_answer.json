@@ -1,0 +1,146 @@
+{
+ "15": {
+  "overall": "at_risk",
+  "findings": [
+   [
+    "support-ended",
+    "high"
+   ],
+   [
+    "desktop-apps",
+    "info"
+   ],
+   [
+    "startup-by-hand",
+    "info"
+   ]
+  ]
+ },
+ "16": {
+  "overall": "needs_attention",
+  "findings": [
+   [
+    "exposed:ssh",
+    "medium"
+   ],
+   [
+    "program:other-repository:tcp/32400",
+    "medium"
+   ],
+   [
+    "program:by-hand:tcp/51413",
+    "medium"
+   ],
+   [
+    "among-system-files:tcp/51413",
+    "medium"
+   ],
+   [
+    "restart",
+    "medium"
+   ],
+   [
+    "exposed:smb",
+    "low"
+   ],
+   [
+    "program:by-hand:tcp/4533",
+    "low"
+   ],
+   [
+    "startup-by-hand",
+    "info"
+   ],
+   [
+    "other-updates",
+    "info"
+   ],
+   [
+    "several-admins",
+    "info"
+   ]
+  ]
+ },
+ "17": {
+  "overall": "at_risk",
+  "findings": [
+   [
+    "support-ended",
+    "high"
+   ],
+   [
+    "security-updates",
+    "medium"
+   ],
+   [
+    "program:other-repository:tcp/3000",
+    "low"
+   ],
+   [
+    "odd-output",
+    "low"
+   ],
+   [
+    "exposed:ssh",
+    "info"
+   ],
+   [
+    "exposed:web",
+    "info"
+   ],
+   [
+    "program:distribution:tcp/1234",
+    "info"
+   ],
+   [
+    "program:distribution:tcp/1883",
+    "info"
+   ],
+   [
+    "startup-by-hand",
+    "info"
+   ],
+   [
+    "remote-login-tunnel",
+    "info"
+   ]
+  ]
+ },
+ "18": {
+  "overall": "at_risk",
+  "findings": [
+   [
+    "security-updates",
+    "high"
+   ],
+   [
+    "exposed:postgres",
+    "medium"
+   ],
+   [
+    "startup-editable:booking-backup.service",
+    "medium"
+   ],
+   [
+    "broken-packages",
+    "medium"
+   ],
+   [
+    "exposed:web",
+    "low"
+   ],
+   [
+    "program:container:tcp/8123",
+    "low"
+   ],
+   [
+    "exposed:ssh",
+    "info"
+   ],
+   [
+    "startup-by-hand",
+    "info"
+   ]
+  ]
+ }
+}

@@ -1,0 +1,233 @@
+[
+ {
+  "name": "clock",
+  "description": "Current time, so the same scan always gives the same report",
+  "command": "date -u +%s",
+  "output": "1796548323",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "kernel",
+  "description": "Running kernel version",
+  "command": "uname -r",
+  "output": "6.8.0-107-generic",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "os_release",
+  "description": "Distribution and version",
+  "command": "cat /etc/os-release",
+  "output": "PRETTY_NAME=\"Ubuntu 24.04.4 LTS\"\nVERSION_CODENAME=noble\nID=ubuntu\nUBUNTU_CODENAME=noble",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "addresses",
+  "description": "Network interfaces and their addresses",
+  "command": "ip -brief address show",
+  "output": "lo               UNKNOWN        127.0.0.1/8 ::1/128 \nenp2s0           UP             192.168.88.5/24 metric 100 fe80::200:5eff:fe00:5305/64 \ndocker0          DOWN           172.17.0.1/16 \nbr-5c1e0f7ab2d4  UP             172.18.0.1/16 fe80::42:9ff:fe6b:e210/64 \nveth71c09ad@if2  UP             fe80::b4c1:77ff:fe0d:3a95/64 \nvethe2f4b18@if2  UP             fe80::5cf8:29ff:fe91:c40e/64 ",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "listening_ports",
+  "description": "Sockets the machine is listening on. Addresses on 127.0.0.1/::1 are local-only; 0.0.0.0/[::] are reachable from the network.",
+  "command": "ss -tulnp",
+  "output": "Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess\nudp   UNCONN 0      0               127.0.0.54:53          0.0.0.0:*    users:((\"systemd-resolve\",pid=702,fd=16))\nudp   UNCONN 0      0            127.0.0.53%lo:53          0.0.0.0:*    users:((\"systemd-resolve\",pid=702,fd=14))\nudp   UNCONN 0      0      192.168.88.5%enp2s0:68          0.0.0.0:*    users:((\"systemd-network\",pid=688,fd=22))\nudp   UNCONN 0      0                0.0.0.0:1900          0.0.0.0:*    users:((\"python3\",pid=2418,fd=31))\nudp   UNCONN 0      0                0.0.0.0:5353          0.0.0.0:*    users:((\"python3\",pid=2418,fd=27))\nudp   UNCONN 0      0                   [::]:5353             [::]:*    users:((\"python3\",pid=2418,fd=28))\ntcp   LISTEN 0      4096         127.0.0.53%lo:53          0.0.0.0:*    users:((\"systemd-resolve\",pid=702,fd=15))\ntcp   LISTEN 0      4096            127.0.0.54:53          0.0.0.0:*    users:((\"systemd-resolve\",pid=702,fd=17))\ntcp   LISTEN 0      4096               0.0.0.0:22          0.0.0.0:*    users:((\"sshd\",pid=2203,fd=3),(\"systemd\",pid=1,fd=112))\ntcp   LISTEN 0      511                0.0.0.0:80          0.0.0.0:*    users:((\"nginx\",pid=1120,fd=5),(\"nginx\",pid=1121,fd=5),(\"nginx\",pid=1122,fd=5),(\"nginx\",pid=1123,fd=5),(\"nginx\",pid=1124,fd=5))\ntcp   LISTEN 0      511               0.0.0.0:443          0.0.0.0:*    users:((\"nginx\",pid=1120,fd=7),(\"nginx\",pid=1121,fd=7),(\"nginx\",pid=1122,fd=7),(\"nginx\",pid=1123,fd=7),(\"nginx\",pid=1124,fd=7))\ntcp   LISTEN 0      4096             0.0.0.0:5432          0.0.0.0:*    users:((\"docker-proxy\",pid=1874,fd=8))\ntcp   LISTEN 0      4096           127.0.0.1:8080          0.0.0.0:*    users:((\"docker-proxy\",pid=1942,fd=8))\ntcp   LISTEN 0      128              0.0.0.0:8123          0.0.0.0:*    users:((\"python3\",pid=2418,fd=19))\ntcp   LISTEN 0      4096                  [::]:22             [::]:*    users:((\"sshd\",pid=2203,fd=4),(\"systemd\",pid=1,fd=113))\ntcp   LISTEN 0      511                   [::]:80             [::]:*    users:((\"nginx\",pid=1120,fd=6),(\"nginx\",pid=1121,fd=6),(\"nginx\",pid=1122,fd=6),(\"nginx\",pid=1123,fd=6),(\"nginx\",pid=1124,fd=6))\ntcp   LISTEN 0      511                  [::]:443             [::]:*    users:((\"nginx\",pid=1120,fd=8),(\"nginx\",pid=1121,fd=8),(\"nginx\",pid=1122,fd=8),(\"nginx\",pid=1123,fd=8),(\"nginx\",pid=1124,fd=8))\ntcp   LISTEN 0      4096                [::]:5432             [::]:*    users:((\"docker-proxy\",pid=1881,fd=8))\ntcp   LISTEN 0      128                 [::]:8123             [::]:*    users:((\"python3\",pid=2418,fd=20))",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_rules",
+  "description": "Live ufw rule set (needs root; may be denied)",
+  "command": "ufw status verbose",
+  "output": "Status: active\nLogging: on (low)\nDefault: deny (incoming), allow (outgoing), deny (routed)\nNew profiles: skip\n\nTo                         Action      From\n--                         ------      ----\n22/tcp                     ALLOW IN    192.168.88.0/24            # ssh from the house\n80/tcp                     ALLOW IN    Anywhere                   # booking site\n443/tcp                    ALLOW IN    Anywhere                   # booking site\n8123/tcp                   ALLOW IN    192.168.88.0/24            # heating\n5432/tcp                   DENY IN     Anywhere                   # database, keep out\n80/tcp (v6)                ALLOW IN    Anywhere (v6)              # booking site\n443/tcp (v6)               ALLOW IN    Anywhere (v6)              # booking site\n5432/tcp (v6)              DENY IN     Anywhere (v6)              # database, keep out",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_config",
+  "description": "Whether ufw is set to be on, and what it does by default",
+  "command": "cat /etc/ufw/ufw.conf /etc/default/ufw",
+  "output": "# /etc/ufw/ufw.conf\nENABLED=yes\nLOGLEVEL=low\nIPV6=yes\nDEFAULT_INPUT_POLICY=\"DROP\"\nDEFAULT_OUTPUT_POLICY=\"ACCEPT\"",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "ssh_settings",
+  "description": "Effective SSH server settings (needs root; may be denied)",
+  "command": "sshd -T",
+  "output": "port 22\npermitrootlogin without-password\npasswordauthentication no\nkbdinteractiveauthentication no\npermitemptypasswords no",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "dpkg_health",
+  "description": "Half-installed packages (empty output = healthy)",
+  "command": "dpkg -C",
+  "output": "The following packages have been unpacked but not yet configured.\nThey must be configured using dpkg --configure or the configure\nmenu option in dselect for them to work:\n linux-generic        Complete Generic Linux kernel and headers\n linux-image-generic  Generic Linux kernel image\n\nThe following packages are only half configured, probably due to problems\nconfiguring them the first time.  The configuration should be retried using\ndpkg --configure <package> or the configure menu option in dselect:\n initramfs-tools      generic modular initramfs generator (automation)\n linux-image-6.8.0-110-generic Signed kernel image generic\n",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "upgradable",
+  "description": "Packages with pending updates",
+  "command": "apt list --upgradable",
+  "output": "Listing...\napparmor/noble-updates 4.0.1really4.0.1-0ubuntu0.24.04.7 amd64 [upgradable from: 4.0.1really4.0.1-0ubuntu0.24.04.5]\nbase-files/noble-updates 13ubuntu10.5 amd64 [upgradable from: 13ubuntu10.4]\nbind9-dnsutils/noble-updates,noble-security 1:9.18.39-0ubuntu0.24.04.5 amd64 [upgradable from: 1:9.18.39-0ubuntu0.24.04.2]\nbind9-libs/noble-updates,noble-security 1:9.18.39-0ubuntu0.24.04.5 amd64 [upgradable from: 1:9.18.39-0ubuntu0.24.04.2]\ncontainerd.io/noble 2.2.4-1~ubuntu.24.04~noble amd64 [upgradable from: 2.2.1-1~ubuntu.24.04~noble]\ncurl/noble-updates,noble-security 8.5.0-2ubuntu10.11 amd64 [upgradable from: 8.5.0-2ubuntu10.7]\ndocker-ce-cli/noble 5:29.5.2-1~ubuntu.24.04~noble amd64 [upgradable from: 5:29.2.1-1~ubuntu.24.04~noble]\ndocker-ce/noble 5:29.5.2-1~ubuntu.24.04~noble amd64 [upgradable from: 5:29.2.1-1~ubuntu.24.04~noble]\ngpgv/noble-updates,noble-security 2.4.4-2ubuntu17.6 amd64 [upgradable from: 2.4.4-2ubuntu17.4]\nlibc-bin/noble-updates,noble-security 2.39-0ubuntu8.10 amd64 [upgradable from: 2.39-0ubuntu8.7]\nlibc6/noble-updates,noble-security 2.39-0ubuntu8.10 amd64 [upgradable from: 2.39-0ubuntu8.7]\nlibcurl4t64/noble-updates,noble-security 8.5.0-2ubuntu10.11 amd64 [upgradable from: 8.5.0-2ubuntu10.7]\nlibexpat1/noble-updates,noble-security 2.6.1-2ubuntu0.6 amd64 [upgradable from: 2.6.1-2ubuntu0.4]\nlibglib2.0-0t64/noble-updates,noble-security 2.80.0-6ubuntu3.9 amd64 [upgradable from: 2.80.0-6ubuntu3.7]\nlibgnutls30t64/noble-updates,noble-security 3.8.3-1.1ubuntu3.7 amd64 [upgradable from: 3.8.3-1.1ubuntu3.5]\nlibpam-modules/noble-updates,noble-security 1.5.3-5ubuntu5.7 amd64 [upgradable from: 1.5.3-5ubuntu5.5]\nlibpng16-16t64/noble-updates,noble-security 1.6.43-5ubuntu0.6 amd64 [upgradable from: 1.6.43-5ubuntu0.4]\nlibsqlite3-0/noble-updates,noble-security 3.45.1-1ubuntu2.7 amd64 [upgradable from: 3.45.1-1ubuntu2.5]\nlibssl3t64/noble-updates,noble-security 3.0.13-0ubuntu3.11 amd64 [upgradable from: 3.0.13-0ubuntu3.7]\nlibxml2/noble-updates,noble-security 2.9.14+dfsg-1.3ubuntu3.9 amd64 [upgradable from: 2.9.14+dfsg-1.3ubuntu3.7]\nlinux-generic/noble-updates,noble-security 6.8.0-126.126 amd64 [upgradable from: 6.8.0-110.110]\nlinux-headers-generic/noble-updates,noble-security 6.8.0-126.126 amd64 [upgradable from: 6.8.0-110.110]\nlinux-image-generic/noble-updates,noble-security 6.8.0-126.126 amd64 [upgradable from: 6.8.0-110.110]\nnginx-common/noble-updates,noble-security 1.24.0-2ubuntu7.10 all [upgradable from: 1.24.0-2ubuntu7.6]\nnginx/noble-updates,noble-security 1.24.0-2ubuntu7.10 amd64 [upgradable from: 1.24.0-2ubuntu7.6]\nopenssh-client/noble-updates,noble-security 1:9.6p1-3ubuntu13.18 amd64 [upgradable from: 1:9.6p1-3ubuntu13.14]\nopenssh-server/noble-updates,noble-security 1:9.6p1-3ubuntu13.18 amd64 [upgradable from: 1:9.6p1-3ubuntu13.14]\nopenssl/noble-updates,noble-security 3.0.13-0ubuntu3.11 amd64 [upgradable from: 3.0.13-0ubuntu3.7]\npython3.12/noble-updates,noble-security 3.12.3-1ubuntu0.14 amd64 [upgradable from: 3.12.3-1ubuntu0.11]\nsudo/noble-updates,noble-security 1.9.15p5-3ubuntu5.24.04.3 amd64 [upgradable from: 1.9.15p5-3ubuntu5.24.04.1]\nsystemd-resolved/noble-updates 255.4-1ubuntu8.16 amd64 [upgradable from: 255.4-1ubuntu8.12]\nsystemd/noble-updates 255.4-1ubuntu8.16 amd64 [upgradable from: 255.4-1ubuntu8.12]\ntzdata/noble-updates,noble-security 2026b-0ubuntu0.24.04 all [upgradable from: 2025b-0ubuntu0.24.04.1]\nvim-common/noble-updates,noble-security 2:9.1.0016-1ubuntu7.12 all [upgradable from: 2:9.1.0016-1ubuntu7.9]",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "WARNING: apt does not have a stable CLI interface. Use with caution in scripts.",
+  "truncated": false
+ },
+ {
+  "name": "apt_freshness",
+  "description": "When the update list was last refreshed",
+  "command": "stat -c %Y %n /var/lib/apt/periodic/update-success-stamp /var/lib/apt/lists",
+  "output": "1796530650 /var/lib/apt/periodic/update-success-stamp\n1796530646 /var/lib/apt/lists",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "reboot_required",
+  "description": "Pending-reboot marker",
+  "command": "cat /var/run/reboot-required",
+  "output": "",
+  "ok": false,
+  "status": "ran",
+  "exit_code": 1,
+  "errors": "cat: /var/run/reboot-required: No such file or directory",
+  "truncated": false
+ },
+ {
+  "name": "reboot_packages",
+  "description": "Packages waiting for that reboot",
+  "command": "cat /var/run/reboot-required.pkgs",
+  "output": "",
+  "ok": false,
+  "status": "ran",
+  "exit_code": 1,
+  "errors": "cat: /var/run/reboot-required.pkgs: No such file or directory",
+  "truncated": false
+ },
+ {
+  "name": "auto_updates",
+  "description": "Automatic update settings, all files merged",
+  "command": "apt-config dump APT::Periodic",
+  "output": "APT::Periodic \"\";\nAPT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"1\";",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "sudo_group",
+  "description": "Accounts holding sudo rights",
+  "command": "getent group sudo",
+  "output": "sudo:x:27:matej",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "lan_neighbours",
+  "description": "Other devices seen on the local network",
+  "command": "ip neigh show",
+  "output": "192.168.88.1 dev enp2s0 lladdr 00:00:5e:00:53:01 REACHABLE\n192.168.88.10 dev enp2s0 lladdr 00:00:5e:00:53:10 REACHABLE\n192.168.88.21 dev enp2s0 lladdr 00:00:5e:00:53:21 REACHABLE\n192.168.88.104 dev enp2s0 lladdr 5a:e3:0c:71:9d:44 STALE\n192.168.88.107 dev enp2s0 lladdr ca:18:f5:2b:60:7e STALE\n192.168.88.112 dev enp2s0 lladdr 86:4d:b2:9f:13:c8 REACHABLE\n192.168.88.113 dev enp2s0 lladdr f2:07:6e:a8:35:d1 STALE\n192.168.88.119 dev enp2s0 FAILED\n192.168.88.126 dev enp2s0 lladdr 3a:9c:51:04:ee:b6 DELAY\n192.168.88.131 dev enp2s0 lladdr de:62:87:1a:4f:09 STALE\n172.18.0.2 dev br-5c1e0f7ab2d4 lladdr 5e:0b:d6:42:18:73 REACHABLE\n172.18.0.3 dev br-5c1e0f7ab2d4 lladdr 92:f1:3d:c7:55:2a REACHABLE",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "recent_logins",
+  "description": "Recent login history, with addresses",
+  "command": "last -i -n 20",
+  "output": "matej    pts/0        192.168.88.10    Sun Dec  6 10:03   still logged in\nmatej    pts/0        192.168.88.10    Sun Oct 11 17:22 - 17:36  (00:14)\nmatej    pts/0        192.168.88.10    Sun Aug  2 20:40 - 21:15  (00:35)\nmatej    pts/0        192.168.88.10    Sat Jun 20 09:15 - 09:37  (00:22)\nmatej    pts/0        192.168.88.10    Fri May  1 18:33 - 18:42  (00:09)\nmatej    pts/0        192.168.88.10    Sat Apr  4 11:10 - 12:08  (00:58)\nmatej    pts/0        192.168.88.10    Sat Mar 28 16:30 - 17:11  (00:41)\nreboot   system boot  0.0.0.0          Sat Mar 28 16:12   still running\nmatej    pts/0        192.168.88.10    Sat Mar 28 15:20 - 16:11  (00:51)\nmatej    pts/0        192.168.88.10    Sun Mar 15 19:02 - 20:19  (01:17)\nmatej    pts/0        192.168.88.10    Sat Mar  7 14:18 - 17:04  (02:46)\nmatej    tty1         0.0.0.0          Sat Feb 28 17:41 - 19:16  (01:35)\nreboot   system boot  0.0.0.0          Sat Feb 28 17:38 - 16:11 (27+22:33)\n\nwtmp begins Sat Feb 28 17:38:12 2026",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "enabled_services",
+  "description": "Services, sockets and timers set to start automatically at next boot. One listed here but NOT currently listening may still open a network port after a reboot.",
+  "command": "systemctl list-unit-files --type=service,socket,timer --state=enabled --no-pager --no-legend",
+  "output": "apparmor.service                         enabled enabled\napport.service                           enabled enabled\nblk-availability.service                 enabled enabled\nconsole-setup.service                    enabled enabled\ncontainerd.service                       enabled enabled\ncron.service                             enabled enabled\ndocker.service                           enabled enabled\ne2scrub_reap.service                     enabled enabled\nfinalrd.service                          enabled enabled\ngetty@.service                           enabled enabled\ngrub-common.service                      enabled enabled\ngrub-initrd-fallback.service             enabled enabled\nkeyboard-setup.service                   enabled enabled\nlvm2-monitor.service                     enabled enabled\nModemManager.service                     enabled enabled\nmultipathd.service                       enabled enabled\nnetworkd-dispatcher.service              enabled enabled\nnginx.service                            enabled enabled\nrsyslog.service                          enabled enabled\nsecureboot-db.service                    enabled enabled\nsetvtrgb.service                         enabled enabled\nsnapd.apparmor.service                   enabled enabled\nsnapd.seeded.service                     enabled enabled\nsnapd.service                            enabled enabled\nsnapd.system-shutdown.service            enabled enabled\nssh.service                              enabled enabled\nsysstat.service                          enabled enabled\nsystemd-networkd-wait-online.service     enabled enabled\nsystemd-networkd.service                 enabled enabled\nsystemd-pstore.service                   enabled enabled\nsystemd-resolved.service                 enabled enabled\nsystemd-timesyncd.service                enabled enabled\nthermald.service                         enabled enabled\nudisks2.service                          enabled enabled\nufw.service                              enabled enabled\nunattended-upgrades.service              enabled enabled\ndm-event.socket                          enabled enabled\ndocker.socket                            enabled enabled\nlvm2-lvmpolld.socket                     enabled enabled\nmultipathd.socket                        enabled enabled\nsnapd.socket                             enabled enabled\nssh.socket                               enabled enabled\nsystemd-networkd.socket                  enabled enabled\napt-daily-upgrade.timer                  enabled enabled\napt-daily.timer                          enabled enabled\nbooking-backup.timer                     enabled enabled\ncertbot.timer                            enabled enabled\ndpkg-db-backup.timer                     enabled enabled\ne2scrub_all.timer                        enabled enabled\nfstrim.timer                             enabled enabled\nfwupd-refresh.timer                      enabled enabled\nlogrotate.timer                          enabled enabled\nman-db.timer                             enabled enabled\nmotd-news.timer                          enabled enabled\nupdate-notifier-download.timer           enabled enabled\nupdate-notifier-motd.timer               enabled enabled",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "active_services",
+  "description": "Services and sockets running now",
+  "command": "systemctl list-units --type=service,socket --state=active --no-pager --no-legend --plain",
+  "output": "apparmor.service                         loaded active exited    Load AppArmor profiles\nconsole-setup.service                    loaded active exited    Set console font and keymap\ncontainerd.service                       loaded active running   containerd container runtime\ncron.service                             loaded active running   Regular background program processing daemon\ndbus.service                             loaded active running   D-Bus System Message Bus\ndocker.service                           loaded active running   Docker Application Container Engine\ngetty@tty1.service                       loaded active running   Getty on tty1\nkeyboard-setup.service                   loaded active exited    Set the console keyboard layout\nModemManager.service                     loaded active running   Modem Manager\nmultipathd.service                       loaded active running   Device-Mapper Multipath Device Controller\nnetworkd-dispatcher.service              loaded active running   Dispatcher daemon for systemd-networkd\nnginx.service                            loaded active running   A high performance web server and a reverse proxy server\npolkit.service                           loaded active running   Authorization Manager\nrsyslog.service                          loaded active running   System Logging Service\nsnapd.service                            loaded active running   Snap Daemon\nssh.service                              loaded active running   OpenBSD Secure Shell server\nsystemd-journald.service                 loaded active running   Journal Service\nsystemd-logind.service                   loaded active running   User Login Management\nsystemd-networkd-wait-online.service     loaded active exited    Wait for Network to be Configured\nsystemd-networkd.service                 loaded active running   Network Configuration\nsystemd-random-seed.service              loaded active exited    Load/Save OS Random Seed\nsystemd-resolved.service                 loaded active running   Network Name Resolution\nsystemd-sysctl.service                   loaded active exited    Apply Kernel Variables\nsystemd-timesyncd.service                loaded active running   Network Time Synchronization\nsystemd-tmpfiles-setup.service           loaded active exited    Create Volatile Files and Directories\nsystemd-udevd.service                    loaded active running   Rule-based Manager for Device Events and Files\nsystemd-user-sessions.service            loaded active exited    Permit User Sessions\nthermald.service                         loaded active running   Thermal Daemon Service\nudisks2.service                          loaded active running   Disk Manager\nufw.service                              loaded active exited    Uncomplicated firewall\nunattended-upgrades.service              loaded active running   Unattended Upgrades Shutdown\nuser@1000.service                        loaded active running   User Manager for UID 1000\ndbus.socket                              loaded active running   D-Bus System Message Bus Socket\ndm-event.socket                          loaded active listening Device-mapper event daemon FIFOs\ndocker.socket                            loaded active running   Docker Socket for the API\nlvm2-lvmpolld.socket                     loaded active listening LVM2 poll daemon socket\nmultipathd.socket                        loaded active running   multipathd control socket\nsnapd.socket                             loaded active running   Socket activation for snappy daemon\nssh.socket                               loaded active running   OpenBSD Secure Shell server socket\nsystemd-journald.socket                  loaded active running   Journal Socket\nsystemd-networkd.socket                  loaded active running   Network Service Netlink Socket\nsystemd-udevd-control.socket             loaded active running   udev Control Socket\nsystemd-udevd-kernel.socket              loaded active running   udev Kernel Socket",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "port_programs",
+  "description": "The program behind each open port: which file it runs, which package installed that file, whether the file is still as installed, and who could change it. Programs of other accounts need administrator rights.",
+  "command": "read /proc and the package database",
+  "output": "{\"proto\": \"udp\", \"address\": \"127.0.0.54\", \"port\": 53, \"account\": \"systemd-resolve\", \"seen\": true, \"pid\": 702, \"uid\": 992, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"255.4-1ubuntu8.12\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"systemd-resolve\", \"seen\": true, \"pid\": 702, \"uid\": 992, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"255.4-1ubuntu8.12\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"192.168.88.5\", \"port\": 68, \"account\": \"systemd-network\", \"seen\": true, \"pid\": 688, \"uid\": 998, \"file\": \"/usr/lib/systemd/systemd-networkd\", \"unit\": \"systemd-networkd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd\", \"version\": \"255.4-1ubuntu8.12\", \"intact\": true, \"about\": \"system and service manager\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 1900, \"account\": \"root\", \"seen\": true, \"pid\": 2418, \"uid\": 0, \"file\": \"/usr/local/bin/python3.13\", \"unit\": \"docker.service\", \"inside\": \"docker\", \"state\": \"elsewhere\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 5353, \"account\": \"root\", \"seen\": true, \"pid\": 2418, \"uid\": 0, \"file\": \"/usr/local/bin/python3.13\", \"unit\": \"docker.service\", \"inside\": \"docker\", \"state\": \"elsewhere\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"udp\", \"address\": \"::\", \"port\": 5353, \"account\": \"root\", \"seen\": true, \"pid\": 2418, \"uid\": 0, \"file\": \"/usr/local/bin/python3.13\", \"unit\": \"docker.service\", \"inside\": \"docker\", \"state\": \"elsewhere\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"systemd-resolve\", \"seen\": true, \"pid\": 702, \"uid\": 992, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"255.4-1ubuntu8.12\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.54\", \"port\": 53, \"account\": \"systemd-resolve\", \"seen\": true, \"pid\": 702, \"uid\": 992, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"255.4-1ubuntu8.12\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 2203, \"uid\": 0, \"file\": \"/usr/sbin/sshd\", \"unit\": \"ssh.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"openssh-server\", \"version\": \"1:9.6p1-3ubuntu13.14\", \"intact\": true, \"about\": \"secure shell (SSH) server, for secure access from remote machines\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 1, \"uid\": 0, \"file\": \"/usr/lib/systemd/systemd\", \"unit\": \"init.scope\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd\", \"version\": \"255.4-1ubuntu8.12\", \"intact\": true, \"about\": \"system and service manager\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 80, \"account\": \"root\", \"seen\": true, \"pid\": 1120, \"uid\": 0, \"file\": \"/usr/sbin/nginx\", \"unit\": \"nginx.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"nginx\", \"version\": \"1.24.0-2ubuntu7.6\", \"intact\": true, \"about\": \"small, powerful, scalable web/proxy server\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 443, \"account\": \"root\", \"seen\": true, \"pid\": 1120, \"uid\": 0, \"file\": \"/usr/sbin/nginx\", \"unit\": \"nginx.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"nginx\", \"version\": \"1.24.0-2ubuntu7.6\", \"intact\": true, \"about\": \"small, powerful, scalable web/proxy server\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 5432, \"account\": \"root\", \"seen\": true, \"pid\": 1874, \"uid\": 0, \"file\": \"/usr/bin/docker-proxy\", \"unit\": \"docker.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"docker-ce\", \"version\": \"5:29.2.1-1~ubuntu.24.04~noble\", \"intact\": true, \"about\": \"Docker: the open-source application container engine\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 8080, \"account\": \"root\", \"seen\": true, \"pid\": 1942, \"uid\": 0, \"file\": \"/usr/bin/docker-proxy\", \"unit\": \"docker.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"docker-ce\", \"version\": \"5:29.2.1-1~ubuntu.24.04~noble\", \"intact\": true, \"about\": \"Docker: the open-source application container engine\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 8123, \"account\": \"root\", \"seen\": true, \"pid\": 2418, \"uid\": 0, \"file\": \"/usr/local/bin/python3.13\", \"unit\": \"docker.service\", \"inside\": \"docker\", \"state\": \"elsewhere\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 2203, \"uid\": 0, \"file\": \"/usr/sbin/sshd\", \"unit\": \"ssh.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"openssh-server\", \"version\": \"1:9.6p1-3ubuntu13.14\", \"intact\": true, \"about\": \"secure shell (SSH) server, for secure access from remote machines\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 1, \"uid\": 0, \"file\": \"/usr/lib/systemd/systemd\", \"unit\": \"init.scope\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd\", \"version\": \"255.4-1ubuntu8.12\", \"intact\": true, \"about\": \"system and service manager\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 80, \"account\": \"root\", \"seen\": true, \"pid\": 1120, \"uid\": 0, \"file\": \"/usr/sbin/nginx\", \"unit\": \"nginx.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"nginx\", \"version\": \"1.24.0-2ubuntu7.6\", \"intact\": true, \"about\": \"small, powerful, scalable web/proxy server\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 443, \"account\": \"root\", \"seen\": true, \"pid\": 1120, \"uid\": 0, \"file\": \"/usr/sbin/nginx\", \"unit\": \"nginx.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"nginx\", \"version\": \"1.24.0-2ubuntu7.6\", \"intact\": true, \"about\": \"small, powerful, scalable web/proxy server\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 5432, \"account\": \"root\", \"seen\": true, \"pid\": 1881, \"uid\": 0, \"file\": \"/usr/bin/docker-proxy\", \"unit\": \"docker.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"docker-ce\", \"version\": \"5:29.2.1-1~ubuntu.24.04~noble\", \"intact\": true, \"about\": \"Docker: the open-source application container engine\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 8123, \"account\": \"root\", \"seen\": true, \"pid\": 2418, \"uid\": 0, \"file\": \"/usr/local/bin/python3.13\", \"unit\": \"docker.service\", \"inside\": \"docker\", \"state\": \"elsewhere\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "startup_files",
+  "description": "Services that start by themselves and are out of the ordinary: no package installed them, or an account other than root could change what they run. The last line counts the ordinary ones.",
+  "command": "read /etc/systemd/system and the package database",
+  "output": "{\"unit\": \"booking-backup.service\", \"file\": \"/etc/systemd/system/booking-backup.service\", \"account\": \"root\", \"runs\": [\"/home/matej/booking/backup.sh\"], \"changeable_by\": \"matej\", \"changeable\": \"/home/matej/booking/backup.sh\", \"package\": \"\"}\n{\"ordinary\": 43}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ }
+]

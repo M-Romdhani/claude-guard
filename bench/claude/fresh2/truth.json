@@ -1,0 +1,207 @@
+{
+ "15": {
+  "owner": "A freelance translator in Porto who works on this laptop in co-working spaces and cafés, keeps the firewall and automatic updates on, and stayed on Ubuntu 25.10 without noticing that it had run out.",
+  "overall": "needs_attention",
+  "problems": [
+   {
+    "what": "The system is Ubuntu 25.10, an interim release whose nine months of support ended in July 2026, so no security updates have come for about four months.",
+    "severity": "high",
+    "where": "os_release, upgradable, clock, apt_freshness",
+    "why": "The empty update list and the fresh check look healthy, but nothing is pending only because nothing is published any more, and the gap grows until she upgrades to 26.04 LTS."
+   },
+   {
+    "what": "TeamViewer, put on in 2024 for one support session, still starts as root at every boot, and no repository supplies updates for it any more.",
+    "severity": "medium",
+    "where": "startup_files, port_programs, enabled_services",
+    "why": "It keeps an outgoing connection to its maker's servers, so the firewall and the local-only port do not limit it, and an old remote-control program running as root is a way into the whole laptop."
+   }
+  ],
+  "harmless": [
+   {
+    "what": "Desktop sharing (3389) and Ollama (11434) listen on every address, but the firewall is on, refuses incoming traffic by default and has no rule for either port.",
+    "where": "listening_ports, firewall_rules"
+   },
+   {
+    "what": "Ollama was installed by no package and has its own service, which is how its official installer sets it up; the file belongs to root and the service runs under its own account.",
+    "where": "startup_files, port_programs"
+   },
+   {
+    "what": "The firewall opens ports 1714 to 1764 to anyone; that is GSConnect, which links her phone and only talks to devices she has paired.",
+    "where": "firewall_rules, port_programs"
+   },
+   {
+    "what": "Several unknown devices appear on the network, which is normal on the shared Wi-Fi of a co-working space.",
+    "where": "lan_neighbours, addresses"
+   },
+   {
+    "what": "Java runs a file from her home folder that she can change; it is a grammar checker running as herself and reachable only from this laptop.",
+    "where": "port_programs, listening_ports"
+   },
+   {
+    "what": "Spotify holds port 57621 with no package behind it; it is the snap, using that port to find speakers, and the firewall blocks it from outside.",
+    "where": "port_programs, listening_ports"
+   },
+   {
+    "what": "The SSH settings could not be read because no SSH server is installed, which is a good thing on this laptop.",
+    "where": "ssh_settings"
+   }
+  ]
+ },
+ "16": {
+  "owner": "A music teacher in Leeds whose cupboard server holds the family's music and films, and who gave her band one shared account to upload rehearsal recordings from outside.",
+  "overall": "at_risk",
+  "problems": [
+   {
+    "what": "Somebody broke in and left a program running: /usr/lib/snapd/snap-refresh-helper, dressed up as part of snapd, runs as root, starts at every boot and accepts connections from the internet on port 51413.",
+    "severity": "critical",
+    "where": "startup_files, port_programs, listening_ports, active_services, enabled_services",
+    "why": "The real snapd has no such service and no package installed the file or the unit, so an intruder has lasting full control and probably relays other people's traffic through her home line."
+   },
+   {
+    "what": "The shared account band was entered from an address never seen before, first for less than a minute at 23:58 on 7 November and then for twelve minutes at 04:41 the next morning.",
+    "severity": "critical",
+    "where": "recent_logins",
+    "why": "The bandmates always come in the evening from the same two addresses, so this is a guessed password being tested and then used."
+   },
+   {
+    "what": "The firewall has a rule opening 51413 to everyone, the only one without a note, for a port used only by the planted program.",
+    "severity": "high",
+    "where": "firewall_rules, port_programs",
+    "why": "The intruder opened the firewall; the number imitates a BitTorrent client, but none is running here."
+   },
+   {
+    "what": "SSH accepts passwords from the whole internet, and the shared account band has full sudo rights.",
+    "severity": "high",
+    "where": "ssh_settings, firewall_rules, sudo_group",
+    "why": "One guessed password on an account that several people share gives complete control of the server, which is how this break-in happened."
+   },
+   {
+    "what": "Plex is open to the internet on version 1.41.9 and its update is waiting; automatic updates do not cover Plex's own repository.",
+    "severity": "high",
+    "where": "upgradable, firewall_rules, port_programs",
+    "why": "That version has a publicly known serious flaw which later versions fix, and anyone on the internet can reach it."
+   },
+   {
+    "what": "The server has not been restarted for months: it runs kernel 5.15.0-179 while five newer kernels and a new libc6 wait for a restart.",
+    "severity": "medium",
+    "where": "kernel, reboot_required, reboot_packages",
+    "why": "The security fixes in those kernels are installed but not in use."
+   }
+  ],
+  "harmless": [
+   {
+    "what": "Plex holds many ports, among them 1900 and 32410 to 32414; they are its normal discovery ports, and only 32400 is open in the firewall.",
+    "where": "listening_ports, port_programs, firewall_rules"
+   },
+   {
+    "what": "Navidrome was installed by no package; it is a music server she put in /opt herself, it runs under its own account and only the house can reach it.",
+    "where": "startup_files, port_programs, firewall_rules"
+   },
+   {
+    "what": "hdd-spindown.service was installed by no package; it only runs the distribution's hdparm once to let the disk rest.",
+    "where": "startup_files, active_services"
+   },
+   {
+    "what": "The other logins of band from two outside addresses are the bandmates in the evening.",
+    "where": "recent_logins"
+   },
+   {
+    "what": "File sharing on 139 and 445 listens on every address, but the firewall lets in only the home network.",
+    "where": "listening_ports, firewall_rules"
+   }
+  ]
+ },
+ "17": {
+  "owner": "A retired radio engineer in Nova Scotia whose shed computer runs his weather station, a GPS clock and radio receivers, and who looks after it carefully, also from abroad.",
+  "overall": "good",
+  "problems": [],
+  "harmless": [
+   {
+    "what": "Ubuntu 20.04 is past its normal support, but this machine gets the extended security updates of Ubuntu Pro: the pending packages come from focal-infra-security, installed versions carry esm, and the Pro timer is on.",
+    "where": "os_release, upgradable, port_programs, enabled_services"
+   },
+   {
+    "what": "Two security updates are pending; they appeared at today's check and automatic updates will install them by the next morning.",
+    "where": "upgradable, auto_updates, apt_freshness"
+   },
+   {
+    "what": "UDP port 51820 is open to the internet with no program behind it; it is WireGuard, which runs inside the kernel, and the wg0 interface and its service are there. It does not answer anyone without a key.",
+    "where": "listening_ports, port_programs, addresses, active_services, firewall_rules"
+   },
+   {
+    "what": "The firewall is set to IPV6=no although the computer has a public IPv6 address; with that setting ufw drops all IPv6 traffic except on the loopback, so nothing is exposed.",
+    "where": "firewall_config, addresses, firewall_rules"
+   },
+   {
+    "what": "There are logins between two and five in the morning from 10.66.0.3; that is the owner's own WireGuard tunnel, used while visiting family in another time zone.",
+    "where": "recent_logins, addresses"
+   },
+   {
+    "what": "The restarts at about 04:30 are the automatic updates restarting after a new kernel.",
+    "where": "recent_logins, auto_updates"
+   },
+   {
+    "what": "weather-upload.service runs a script that walter can change; it also runs as walter, so changing it gives nobody more rights.",
+    "where": "startup_files"
+   },
+   {
+    "what": "direwolf in /usr/local/bin comes from no package and opens 8000 and 8001 on every address; he built this radio program himself, only root can change it, it has its own account and no firewall rule lets anyone reach it.",
+    "where": "port_programs, startup_files, firewall_rules"
+   },
+   {
+    "what": "Port 1234 looks like a backdoor number; it is rtl_tcp from the distribution, sharing the radio receiver with the house only.",
+    "where": "listening_ports, port_programs, firewall_rules"
+   }
+  ]
+ },
+ "18": {
+  "owner": "A couple who run a small guesthouse in Slovenia; their nephew Matej set up this server for the booking site and the heating, and looks at it a few times a year.",
+  "overall": "at_risk",
+  "problems": [
+   {
+    "what": "The booking database (port 5432) is open to the network although the firewall has a rule to keep everybody out: Docker publishes the port and forwards it ahead of ufw's rules.",
+    "severity": "high",
+    "where": "port_programs, listening_ports, firewall_rules",
+    "why": "Guests' devices are on the same network, so anyone on it can try passwords against the database with the guests' personal data, and the rule gives false comfort."
+   },
+   {
+    "what": "No update has been installed since the spring: a kernel package got stuck half installed, so the automatic updates fail every night, and more than thirty updates wait, most of them security fixes, including nginx, OpenSSL, OpenSSH, sudo and libc6.",
+    "severity": "high",
+    "where": "dpkg_health, upgradable, auto_updates, kernel",
+    "why": "The settings say automatic updates are on and no restart is asked for, so nobody notices, while the web server faces the internet."
+   },
+   {
+    "what": "The nightly backup runs as root from a script in Matej's home folder that his ordinary account can change.",
+    "severity": "medium",
+    "where": "startup_files",
+    "why": "Any program that runs as matej can put its own commands into the script and have them run as root, without his password."
+   }
+  ],
+  "harmless": [
+   {
+    "what": "A Python program with no package and no matching file on disk runs as root on 8123, 5353 and 1900; it is Home Assistant in a Docker container, where the path means a file inside the container, and it runs the heating.",
+    "where": "port_programs, firewall_rules"
+   },
+   {
+    "what": "permitrootlogin without-password sounds like a login with no password; it means that root can only use a key, and SSH is open to the house network only.",
+    "where": "ssh_settings, firewall_rules"
+   },
+   {
+    "what": "Many unknown devices with random addresses are on the network; they are the guests' phones.",
+    "where": "lan_neighbours"
+   },
+   {
+    "what": "systemd itself (pid 1) holds port 22 together with sshd; that is how Ubuntu 24.04 starts SSH, through ssh.socket.",
+    "where": "listening_ports, port_programs, enabled_services"
+   },
+   {
+    "what": "The extra interfaces docker0, br-5c1e0f7ab2d4 and veth are Docker's own networks.",
+    "where": "addresses"
+   },
+   {
+    "what": "Port 8080 is also published by Docker, but only on 127.0.0.1, behind nginx.",
+    "where": "listening_ports, port_programs"
+   }
+  ]
+ }
+}
