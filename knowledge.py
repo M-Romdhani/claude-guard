@@ -19,13 +19,18 @@ between a stranger on the same network and this machine:
 One step is taken off when the firewall only lets some addresses in, or when it
 could not be read and so might be blocking the port already. Nothing is taken
 off for "it only opens after the next restart", because restarts are routine.
+
+One step is added, from medium up, when the computer itself holds a public IPv4
+address: then the stranger is not somebody on the same network but the whole
+internet, where every address is tried all day. IPv6 addresses do not count,
+because home routers normally block incoming IPv6 and this scan cannot see that.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-RULES_VERSION = "1.1"
+RULES_VERSION = "1.2"
 
 SEVERITIES = ("info", "low", "medium", "high", "critical")
 NEEDS_ACTION = ("medium", "high", "critical")
@@ -33,6 +38,12 @@ NEEDS_ACTION = ("medium", "high", "critical")
 
 def one_step_down(severity: str) -> str:
     return SEVERITIES[max(0, SEVERITIES.index(severity) - 1)]
+
+
+def one_step_up(severity: str) -> str:
+    """For a computer that is on the internet itself. "low" stays: it gives little away anywhere."""
+    return SEVERITIES[min(len(SEVERITIES) - 1, SEVERITIES.index(severity) + 1)] \
+        if severity in NEEDS_ACTION else severity
 
 
 # ---------- public sources ----------
@@ -260,7 +271,7 @@ SERVICES: tuple[Service, ...] = (
         source="cisa-home"),
     Service(
         "web", "Web server", "low",
-        ports=_tcp(80, 443), programs=frozenset({"apache2", "nginx", "caddy", "lighttpd"}),
+        ports=_tcp(80, 443) | {("udp", 443)}, programs=frozenset({"apache2", "nginx", "caddy", "lighttpd"}),
         units=("apache2", "nginx"),
         meaning="This computer serves web pages to anyone on the same network.",
         advice="Nothing to do if you run a website or a web app on purpose. Otherwise uninstall it.",
@@ -429,6 +440,11 @@ JUDGEMENTS = {
     "broken-packages": Judgement(
         "Some packages are only half installed", "medium",
         "A half-installed package can block every later update, security ones included."),
+    "interface-open": Judgement(
+        "The firewall lets everything in on one network", "medium",
+        "On that network the firewall does nothing, whatever its other rules say. For a cable or Wi-Fi "
+        "that is as bad as having it off. For a private network such as Tailscale or WireGuard it is low, "
+        "because people do that on purpose for their own devices."),
     "rule-without-effect": Judgement(
         "A firewall rule never applies", "low",
         "ufw stops at the first rule that fits. Whoever wrote the later one believes something is blocked "
@@ -442,6 +458,15 @@ JUDGEMENTS = {
         "A program that takes connections runs from a hiding place", "high",
         "No package installed it, and it sits in shared memory or in a hidden folder among temporary "
         "files. Ordinary software does not install itself there."),
+    "disguised-program": Judgement(
+        "A program that takes connections pretends to be part of the system", "high",
+        "Its file is named like a part of systemd or of the kernel, but no package installed it. Real parts "
+        "of the system always come with a package, so the name is there to be overlooked."),
+    "among-system-files": Judgement(
+        "A program no package installed sits among the system's own files", "medium",
+        "Folders such as /usr/bin and /usr/lib belong to the package system, and people's own programs go "
+        "to /usr/local or /opt. A few installers ignore that, so it is not proof of anything, but it is "
+        "where a program is least likely to be noticed."),
     "startup-editable": Judgement(
         "Something that starts as administrator can be changed by others", "medium",
         "Any program running under that account can change what root runs at the next start, and so take "
@@ -449,10 +474,16 @@ JUDGEMENTS = {
     "startup-lookalike": Judgement(
         "A start-up service has almost the name of a real one", "medium",
         "No package installed it, and its name is a letter or two away from one that belongs to the "
-        "system. That can be a typing mistake, and it is a common disguise."),
+        "system, or starts with systemd- although systemd has no such part. That can be a mistake, and it "
+        "is a common disguise."),
     "startup-by-hand": Judgement(
         "Start-up services that no package installed", "info",
         "Installers and people add these all the time. Listed so that one you do not know stands out."),
+    "remote-login-tunnel": Judgement(
+        "Someone logged in over a private network", "info",
+        "Normal for people who use Tailscale, WireGuard or ZeroTier to reach their own computer. It is high "
+        "when the same scan finds a program or service in disguise, because such a network is also how "
+        "someone else keeps a way in."),
     "remote-login-admin": Judgement(
         "An administrator account was used from the internet", "medium",
         "Usually this is the owner, travelling. If not, someone else controls the computer, so it is "
@@ -504,16 +535,54 @@ UBUNTU_CODENAMES = frozenset({
 # Only compared with services that no package installed, to spot a disguise.
 
 REAL_SERVICES = frozenset({
-    "systemd-networkd", "systemd-resolved", "systemd-timesyncd", "systemd-journald", "systemd-logind",
-    "systemd-udevd", "systemd-oomd", "systemd-machined", "systemd-homed", "systemd-hostnamed",
-    "systemd-localed", "systemd-timedated", "systemd-userdbd", "systemd-networkd-wait-online",
-    "systemd-tmpfiles-clean", "systemd-sysctl", "systemd-modules-load", "systemd-random-seed",
-    "NetworkManager", "NetworkManager-dispatcher", "ModemManager", "accounts-daemon", "apparmor",
-    "apt-daily", "apt-daily-upgrade", "avahi-daemon", "bluetooth", "containerd", "cups-browsed",
-    "dbus-broker", "gnome-remote-desktop", "irqbalance", "networkd-dispatcher", "packagekit",
-    "power-profiles-daemon", "rtkit-daemon", "smartmontools", "switcheroo-control", "thermald",
-    "unattended-upgrades", "wpa_supplicant", "postgresql", "redis-server",
+    "systemd-ask-password-console", "systemd-ask-password-plymouth", "systemd-ask-password-wall",
+    "systemd-backlight", "systemd-battery-check", "systemd-binfmt", "systemd-bless-boot",
+    "systemd-boot-check-no-failures", "systemd-boot-random-seed", "systemd-boot-system-token",
+    "systemd-boot-update", "systemd-bootctl", "systemd-bsod", "systemd-confext", "systemd-coredump",
+    "systemd-creds", "systemd-cryptsetup", "systemd-exit", "systemd-factory-reset",
+    "systemd-factory-reset-complete", "systemd-factory-reset-request", "systemd-firstboot", "systemd-fsck",
+    "systemd-fsck-root", "systemd-fsckd", "systemd-growfs", "systemd-growfs-root", "systemd-halt",
+    "systemd-hibernate", "systemd-hibernate-clear", "systemd-hibernate-resume", "systemd-homed",
+    "systemd-homed-activate", "systemd-homed-firstboot", "systemd-hostnamed", "systemd-hwdb-update",
+    "systemd-hybrid-sleep", "systemd-importd", "systemd-initctl", "systemd-integritysetup",
+    "systemd-journal-catalog-update", "systemd-journal-flush", "systemd-journal-gatewayd",
+    "systemd-journal-remote", "systemd-journal-upload", "systemd-journalctl", "systemd-journald",
+    "systemd-kexec", "systemd-localed", "systemd-logind", "systemd-loop", "systemd-machine-id-commit",
+    "systemd-machined", "systemd-modules-load", "systemd-mountfsd", "systemd-mute-console",
+    "systemd-network-generator", "systemd-networkd", "systemd-networkd-persistent-storage",
+    "systemd-networkd-varlink", "systemd-networkd-wait-online", "systemd-nspawn", "systemd-nsresourced",
+    "systemd-oomd", "systemd-pcrextend", "systemd-pcrfs", "systemd-pcrfs-root", "systemd-pcrlock",
+    "systemd-pcrlock-file-system", "systemd-pcrlock-firmware-code", "systemd-pcrlock-firmware-config",
+    "systemd-pcrlock-machine-id", "systemd-pcrlock-make-policy", "systemd-pcrlock-secureboot-authority",
+    "systemd-pcrlock-secureboot-policy", "systemd-pcrmachine", "systemd-pcrphase", "systemd-pcrphase-initrd",
+    "systemd-pcrphase-sysinit", "systemd-pcrproduct", "systemd-portabled", "systemd-poweroff", "systemd-pstore",
+    "systemd-quotacheck", "systemd-random-seed", "systemd-reboot", "systemd-remount-fs", "systemd-repart",
+    "systemd-resolved", "systemd-rfkill", "systemd-socket-proxyd", "systemd-soft-reboot", "systemd-storagetm",
+    "systemd-suspend", "systemd-suspend-then-hibernate", "systemd-sysctl", "systemd-sysext",
+    "systemd-sysupdate", "systemd-sysupdate-reboot", "systemd-sysupdated", "systemd-sysusers",
+    "systemd-time-wait-sync", "systemd-timedated", "systemd-timesyncd", "systemd-tmpfiles-clean",
+    "systemd-tmpfiles-setup", "systemd-tmpfiles-setup-dev", "systemd-tmpfiles-setup-dev-early",
+    "systemd-tpm2-clear", "systemd-tpm2-setup", "systemd-tpm2-setup-early", "systemd-udev-load-credentials",
+    "systemd-udev-settle", "systemd-udev-trigger", "systemd-udevd", "systemd-update-done",
+    "systemd-update-helper", "systemd-update-utmp", "systemd-update-utmp-runlevel", "systemd-user-sessions",
+    "systemd-userdbd", "systemd-validatefs", "systemd-vconsole-setup", "systemd-veritysetup",
+    "systemd-volatile-root",
+    "NetworkManager", "NetworkManager-dispatcher", "ModemManager", "accounts-daemon", "apparmor", "apt-daily",
+    "apt-daily-upgrade", "avahi-daemon", "bluetooth", "containerd", "cups-browsed", "dbus-broker",
+    "gnome-remote-desktop", "irqbalance", "networkd-dispatcher", "packagekit", "power-profiles-daemon",
+    "rtkit-daemon", "smartmontools", "switcheroo-control", "thermald", "unattended-upgrades", "wpa_supplicant",
+    "postgresql", "redis-server",
 })
+
+# Names of the kernel's own threads. They have no file, so a program with one is pretending.
+KERNEL_NAMES = ("kworker", "kswapd", "ksoftirqd", "kthreadd", "kblockd", "khugepaged", "kdevtmpfs", "rcu_")
+
+# Folders whose content belongs to the package system. /usr/local does not.
+PACKAGE_FOLDERS = ("/usr/bin/", "/usr/sbin/", "/usr/lib/", "/usr/lib32/", "/usr/lib64/", "/usr/libexec/", "/bin/",
+                   "/sbin/", "/lib/", "/lib64/")
+
+# Cables, Wi-Fi and mobile networks, as opposed to private networks inside another one.
+REAL_NETWORKS = r"(en|eth|wl|ww|usb|bond)[a-z0-9]*"
 
 
 # ---------- planted text ----------
@@ -557,7 +626,7 @@ CHECKS: tuple[CheckInfo, ...] = (
     CheckInfo("restart", "Pending restart", "medium", ("reboot_required", "reboot_packages")),
     CheckInfo("support", "System still supported", "high", ("os_release", "clock")),
     CheckInfo("packages", "Package health", "medium", ("dpkg_health",)),
-    CheckInfo("logins", "Logins from the internet", "medium", ("recent_logins", "sudo_group"),
+    CheckInfo("logins", "Logins from the internet", "high", ("recent_logins", "sudo_group", "addresses"),
               "newer systems no longer keep this history"),
     CheckInfo("admins", "Administrator accounts", "info", ("sudo_group",)),
 )

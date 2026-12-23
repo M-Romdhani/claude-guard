@@ -38,7 +38,8 @@ PROGRAMS = {
     ("tcp", 2375): ("dockerd", "docker-api"), ("tcp", 23): ("telnetd", "telnet"),
     ("tcp", 21): ("vsftpd", "ftp"), ("udp", 631): ("cups-browsed", "printer-discovery"),
     ("tcp", 631): ("cupsd", "printing"), ("tcp", 111): ("rpcbind", "rpcbind"),
-    ("tcp", 80): ("apache2", "web"), ("tcp", 2222): ("sshd", "ssh"),
+    ("tcp", 80): ("apache2", "web"), ("udp", 443): ("caddy", "web"),
+    ("tcp", 2222): ("sshd", "ssh"),
 }
 STRANGERS = [("tcp", 3000), ("tcp", 8080), ("tcp", 8000), ("tcp", 4444), ("udp", 9999)]
 QUIET = [("udp", 5353, "avahi-daemon"), ("udp", 68, "NetworkManager"), ("udp", 41641, "firefox")]
@@ -61,7 +62,7 @@ PACKAGED = {
 FROM_ADDED_REPOSITORY = {"mongod", "dockerd", "docker-proxy", "firefox"}
 # What a program without a rule of its own can turn out to be.
 ORIGINS = ("distribution", "distribution-own", "older", "added", "single", "by-hand", "personal", "script",
-           "module", "unnamed", "temporary", "hidden", "snap", "container", "private")
+           "module", "unnamed", "temporary", "hidden", "disguised", "among", "snap", "container", "private")
 TROUBLES = ("changed", "changed-now", "deleted", "old", "editable")
 
 
@@ -112,6 +113,9 @@ class State:
     admins: list = field(default_factory=lambda: ["med"])
     logins: list = field(default_factory=list)      # (user, address)
     startup: list = field(default_factory=list)     # (unit, "by-hand" | "lookalike" | "editable" | "own")
+    public: bool = False          # holds a public address, beside its home one
+    tunnel: bool = False          # has joined a private network such as Tailscale
+    open_interface: str = ""      # a first rule that lets everything in on this interface
 
 
 # ---------- drawing a machine ----------
@@ -147,8 +151,9 @@ def draw(rng: random.Random) -> State:
                 x.name = "listener"                  # sits on an app's port, is not that app
         if not x.docker and x.origin not in ("module", "unnamed", "snap", "container", "private") \
                 and rng.random() < 0.12:
-            x.trouble = rng.choice(TROUBLES if x.origin not in ("by-hand", "personal", "temporary", "hidden", "script")
-                                   else ("deleted", "editable"))
+            x.trouble = rng.choice(TROUBLES if x.origin not in (
+                "by-hand", "personal", "temporary", "hidden", "disguised", "among",
+                "script") else ("deleted", "editable"))
     for _ in range(rng.choice([0, 1, 2, 4, 8])):
         ports = rng.choice([[], [(rng.choice([22, 445, 139, 3389, 5900, 80, 3000, 8080, 6379]),) * 2],
                             [(80, 80), (443, 443)], [(5900, 5910)], [(1, 1024)]])
@@ -174,8 +179,14 @@ def draw(rng: random.Random) -> State:
     s.admins = rng.choice([["med"], ["med", "alice"], []])
     s.logins = rng.choice([[], [("med", "192.168.1.7")], [("med", "8.8.4.4")], [("alice", "8.8.4.4")]])
     s.startup = rng.sample([("ollama.service", "by-hand"), ("backup.service", "editable"),
-                            ("systemd-netwrkd.service", "lookalike"), ("notes.service", "own")],
+                            ("systemd-netwrkd.service", "lookalike"), ("systemd-netlinkd.service", "lookalike"),
+                            ("systemd-networkd.service", "by-hand"), ("notes.service", "own")],
                            rng.choice([0, 0, 0, 1, 2]))
+    s.public = rng.random() < 0.15
+    s.tunnel = rng.random() < 0.3
+    if s.tunnel and rng.random() < 0.4:
+        s.logins.append((rng.choice(["med", "alice"]), "10.147.19.10"))
+    s.open_interface = rng.choice(["", "", "", "", "tailscale0", "wlp2s0", "docker0", "enp9s0"])
     return s
 
 
@@ -210,7 +221,7 @@ def account_of(x: Listener) -> int:
         return 0                                     # only a program of root's is worth taking over
     if x.kind == "stranger":
         return {"distribution": 130, "older": 131, "distribution-own": 1000, "added": 0, "single": 132,
-                "by-hand": 0, "container": 0}.get(x.origin, 1000)
+                "by-hand": 0, "disguised": 0, "among": 132, "container": 0}.get(x.origin, 1000)
     return PACKAGED[x.program][1] if x.program in PACKAGED else 1000
 
 
@@ -226,9 +237,11 @@ def _program_rows(s: State) -> list[dict]:
             continue
         name = x.name or x.program
         folder = {"by-hand": "/usr/local/bin", "personal": "/home/med/bin", "script": "/home/med/app",
-                  "temporary": "/tmp/build", "hidden": "/dev/shm/.x", "snap": "/snap/tool/12/bin", "private": "/tmp/.mount_x"}.get(
+                  "temporary": "/tmp/build", "hidden": "/dev/shm/.x", "disguised": "/usr/lib/systemd",
+                  "among": "/usr/lib/tool",
+                  "snap": "/snap/tool/12/bin", "private": "/tmp/.mount_x"}.get(
                       x.origin, "/usr/bin")
-        path = f"{folder}/{name}"
+        path = f"{folder}/{'systemd-' if x.origin == 'disguised' else ''}{name}"
         row.update(seen=True, pid=900 + i, uid=uid, file=path, unit=f"{name}.service" if uid < 1000 else "",
                    inside={"snap": "snap", "container": "podman"}.get(x.origin, ""),
                    state={"private": "elsewhere", "container": "elsewhere"}.get(x.origin, "same"),
@@ -237,7 +250,7 @@ def _program_rows(s: State) -> list[dict]:
         if x.origin in ("script", "module", "unnamed"):
             row.update(file="/usr/bin/python3.12", runs={"script": path + ".py", "module": "-m http.server",
                                                          "unnamed": ""}[x.origin])
-        if x.origin in ("personal", "by-hand", "script", "temporary", "hidden"):
+        if x.origin in ("personal", "by-hand", "script", "temporary", "hidden", "disguised", "among"):
             row["package"] = ""
         elif x.origin not in ("module", "unnamed", "snap", "container", "private"):
             row.update(package=PACKAGED.get(x.program, (name, 0))[0], version="1.0-1", intact=True,
@@ -280,9 +293,13 @@ def _ufw(s: State) -> str:
         return "Status: inactive"
     out = ["Status: active", "Logging: on (low)",
            f"Default: {s.default} (incoming), allow (outgoing), disabled (routed)", "New profiles: skip"]
-    if s.rules:
+    if s.rules or s.open_interface:
         out += ["", f"{'To':<26} {'Action':<12}From", f"{'--':<26} {'------':<12}----"]
         later = []
+        if s.open_interface:
+            out.append(f"{'Anywhere on ' + s.open_interface:<26} {'ALLOW IN':<12}Anywhere")
+            if s.ipv6:
+                later.append(f"{'Anywhere (v6) on ' + s.open_interface:<26} {'ALLOW IN':<12}Anywhere (v6)")
         for r in s.rules:
             ports = ",".join(str(a) if a == b else f"{a}:{b}" for a, b in r.ports)
             to = (ports or "Anywhere") + (f"/{r.proto}" if r.proto and ports else "")
@@ -329,7 +346,9 @@ def observations(s: State) -> list[Observation]:
         "os_release": _ran("os_release", f'PRETTY_NAME="{pretty}"\nVERSION_CODENAME={s.release}\nID={family}'
                            + (f"\nUBUNTU_CODENAME={s.release}" if family == "ubuntu" else "")),
         "addresses": _ran("addresses", "lo               UNKNOWN        127.0.0.1/8 ::1/128 \n"
-                          "wlp2s0           UP             192.168.1.10/24 fe80::1c2:3ff:fe04:506/64 \n"
+                          "wlp2s0           UP             192.168.1.10/24 " + "198.51.100.20/24 " * s.public
+                          + "fe80::1c2:3ff:fe04:506/64 \n"
+                          + "tailscale0       UNKNOWN        10.147.19.52/24 fe80::5/64 \n" * s.tunnel +
                           "virbr0           DOWN           192.168.122.1/24 "),
         "listening_ports": _ran("listening_ports", _ss(s)),
         "firewall_rules": Observation("firewall_rules", COLLECTORS["firewall_rules"][0], "ufw status verbose", "", False, "missing",
@@ -414,12 +433,23 @@ def who_can_reach(s: State, proto: str, port: int, where: str, docker: bool = Fa
         return "everyone"
     if not s.root:
         return "unsure"
+    if s.open_interface == "wlp2s0":
+        return "everyone"
+    if s.open_interface and _senders(s, proto, port, {"any": "4", "lan": "4"}.get(where, "46"))[0] is False:
+        return "some"            # whoever is behind that other interface
     stranger, anyone = _senders(s, proto, port, {"any": "4", "lan": "4"}.get(where, "46"))
     return "everyone" if stranger else "some" if anyone else "nobody"
 
 
-def _step(severity: str, who: str) -> str:
-    return severity if who == "everyone" else k.one_step_down(severity)
+def _step(severity: str, who: str, internet: bool = False) -> str:
+    if who != "everyone":
+        return k.one_step_down(severity)
+    return {"medium": "high", "high": "critical"}.get(severity, severity) if internet else severity
+
+
+def _faces(s: State, x: Listener) -> bool:
+    """On a computer with a public address, all but the ones tied to the home address."""
+    return s.public and x.where != "lan"
 
 
 def _ssh_severity(s: State) -> str:
@@ -429,7 +459,8 @@ def _ssh_severity(s: State) -> str:
 
 
 _KINDS = {"packaged": "distribution", "distribution-own": "distribution", "older": "distribution-older",
-          "added": "other-repository", "single": "no-repository", "script": "personal", "hidden": "temporary", "private": "private"}
+          "added": "other-repository", "single": "no-repository", "script": "personal", "hidden": "temporary",
+          "disguised": "by-hand", "among": "by-hand", "private": "private"}
 
 
 def _program_truth(s: State, strangers: dict, reachable: dict) -> dict[str, str]:
@@ -438,7 +469,8 @@ def _program_truth(s: State, strangers: dict, reachable: dict) -> dict[str, str]
     groups: dict[tuple, list] = {}
     for x, who in strangers.values():
         kind = "container" if x.docker else "unlisted" if x.trouble == "deleted" else \
-            "personal" if x.origin == "by-hand" and x.trouble == "editable" else _KINDS.get(x.origin, x.origin)
+            "personal" if x.origin in ("by-hand", "disguised", "among") and x.trouble == "editable" \
+            else _KINDS.get(x.origin, x.origin)
         if x.origin == "packaged" and x.program in FROM_ADDED_REPOSITORY and kind == "distribution":
             kind = "other-repository"
         groups.setdefault((kind, _file_of(x)), []).append((x, who))
@@ -448,23 +480,27 @@ def _program_truth(s: State, strangers: dict, reachable: dict) -> dict[str, str]
         everyone = any(who == "everyone" for _, who in hits)
         ports = sorted((x.proto, x.port) for x, _ in hits)
         out[f"program:{kind}:" + ",".join(f"{a}/{b}" for a, b in ports)] = _step(
-            "low" if limited else "medium", "everyone" if everyone else "some")
+            "low" if limited else "medium", "everyone" if everyone else "some",
+            any(who == "everyone" and _faces(s, x) for x, who in hits))
     names = {"changed": "file-changed", "changed-now": "file-changed", "deleted": "file-deleted",
-             "old": "old-version-running", "editable": "editable-by-user", "hidden": "hidden-place"}
+             "old": "old-version-running", "editable": "editable-by-user", "hidden": "hidden-place",
+             "disguised": "disguised-program", "among": "among-system-files"}
     troubled: dict[tuple, list] = {}
     for x in s.listeners:
         if (s.root or account_of(x) == 1000) and not x.docker and x.origin not in ("snap", "container"):
             # A program root runs from a folder of the user's needs no other mishap.
             trouble = x.trouble or ("editable" if account_of(x) == 0 and x.origin in ("personal", "temporary") else "")
-            if x.origin == "hidden" and trouble != "deleted":
-                trouble = "hidden"
+            if x.origin in ("hidden", "disguised") and trouble != "deleted":
+                trouble = x.origin
+            elif x.origin == "among" and not trouble:
+                trouble = "among"
             if trouble:
                 troubled.setdefault((names[trouble], _file_of(x)), []).append(x)
     for (name, _), group in troubled.items():
         ports = sorted((x.proto, x.port) for x in group)
         out[f"{name}:" + ",".join(f"{a}/{b}" for a, b in ports)] = {
-            "file-changed": "high", "hidden-place": "high", "old-version-running": "medium" if any(p in reachable for p in ports)
-            else "low"}.get(name, "medium")
+            "file-changed": "high", "hidden-place": "high", "disguised-program": "high",
+            "old-version-running": "medium" if any(id(x) in reachable for x in group) else "low"}.get(name, "medium")
     return out
 
 
@@ -498,17 +534,22 @@ def truth(s: State) -> dict[str, str]:
     base = {x.id: x.severity for x in k.SERVICES}
 
     if s.firewall != "on":
-        out["firewall-off"] = "medium"
+        out["firewall-off"] = "high" if s.public else "medium"
     elif s.default == "allow":
-        out["firewall-open"] = "medium"
+        out["firewall-open"] = "high" if s.public else "medium"
+    if s.firewall == "on" and s.root and s.default == "deny" and (
+            s.open_interface == "wlp2s0" or s.open_interface == "tailscale0" and s.tunnel):
+        out[f"interface-open:{s.open_interface}"] = "medium" if s.open_interface == "wlp2s0" else "low"
 
     reached: dict[str, str] = {}
-    strangers, named, reachable, apps = {}, {}, {}, False
+    strangers, named, reachable, apps = {}, {}, set(), False
+    faces: set = set()            # findings about something the internet reaches
     for x in s.listeners:
         who = who_can_reach(s, x.proto, x.port, x.where, x.docker)
         if who == "nobody":
             continue
-        reachable[(x.proto, x.port)] = who
+        reachable.add(id(x))
+        internet = who == "everyone" and _faces(s, x)
         seen = s.root or account_of(x) == 1000
         # Nobody installed it: then its port number does not make it harmless.
         loose = seen and x.origin in ("by-hand", "personal", "temporary") and x.trouble != "deleted"
@@ -521,6 +562,7 @@ def truth(s: State) -> dict[str, str]:
                 named[f"{x.proto}/{x.port}"] = (x, who)
             else:
                 strangers[f"{x.proto}/{x.port}"] = who
+                faces |= {"strangers"} if internet else set()
         elif x.kind == "quiet":
             pass
         elif x.kind == "app":
@@ -528,21 +570,24 @@ def truth(s: State) -> dict[str, str]:
         else:
             service = x.service
             if loose and (x.port != 2222 or s.root):
-                out[f"unpackaged-service:{service}:{x.proto}/{x.port}"] = _step("medium", who)
+                out[f"unpackaged-service:{service}:{x.proto}/{x.port}"] = _step("medium", who, internet)
             if x.port == 2222 and (not s.root or x.docker):     # only the program name says it is SSH
                 if s.root:
                     named["tcp/2222"] = (x, who)
                 else:
                     strangers["tcp/2222"] = who
+                    faces |= {"strangers"} if internet else set()
                 continue
+            faces |= {service} if internet else set()
             if service not in reached or worst[who] < worst[reached[service]]:
                 reached[service] = who
     for service, who in reached.items():
-        out[f"exposed:{service}"] = _step(_ssh_severity(s) if service == "ssh" else base[service], who)
+        out[f"exposed:{service}"] = _step(_ssh_severity(s) if service == "ssh" else base[service], who,
+                                          service in faces)
     if strangers:
         order = sorted(strangers, key=lambda p: (p.split("/")[0], int(p.split("/")[1])))
         out["unknown-programs:" + ",".join(order)] = _step(
-            "medium", "everyone" if "everyone" in strangers.values() else "unsure")
+            "medium", "everyone" if "everyone" in strangers.values() else "unsure", "strangers" in faces)
     if apps:
         out["desktop-apps"] = "info"
     out.update(_program_truth(s, named, reachable))
@@ -553,12 +598,12 @@ def truth(s: State) -> dict[str, str]:
         who = next((w for w in ("everyone", "unsure", "some") if w in answers), "nobody")
         if who != "nobody":
             out[f"next-start:{service}"] = _step(
-                _ssh_severity(s) if service == "ssh" else base[service], who)
+                _ssh_severity(s) if service == "ssh" else base[service], who, s.public)
 
     urgent = [n for n, kind in s.updates if kind != "normal"]
     stuck = s.automatic == "on" and s.list_age > 7
     if urgent:
-        out["security-updates"] = "medium" if s.automatic == "on" and not stuck else "high"
+        out["security-updates"] = "medium" if s.automatic == "on" and not stuck and not s.broken else "high"
     elif s.updates:
         out["other-updates"] = "info"
     if s.list_age > 7 and (stuck or not urgent):
@@ -571,7 +616,7 @@ def truth(s: State) -> dict[str, str]:
         out["support-ended"] = "high"
     if s.broken:
         out["broken-packages"] = "medium"
-    outside = {u for u, a in s.logins if not a.startswith("192.168.")}
+    outside = {u for u, a in s.logins if not a.startswith(("192.168.", "10."))}
     if outside:
         out["remote-login-admin" if outside & set(s.admins) else "remote-login-public"] = \
             "medium" if outside & set(s.admins) else "low"
@@ -584,6 +629,9 @@ def truth(s: State) -> dict[str, str]:
             out[f"startup-lookalike:{unit}"] = "medium"
         else:
             out["startup-by-hand"] = "info"
+    if any(a.startswith("10.147.") for _, a in s.logins):
+        out["remote-login-tunnel"] = "high" if any(
+            id.startswith(("startup-lookalike", "hidden-place", "disguised-program")) for id in out) else "info"
     if len(s.admins) > 1:
         out["several-admins"] = "info"
     return out

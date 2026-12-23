@@ -22,7 +22,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from collectors import Observation
@@ -110,6 +110,7 @@ class FirewallRule:
     narrow: bool             # also tied to an interface, a local address or a source port
     understood: bool
     line: int
+    on: str = ""             # tied to nothing but this interface, which exists here
 
 
 @dataclass
@@ -244,8 +245,36 @@ def read_interfaces(raw: Raw) -> Fact:
     return _finish(found, odd, raw)
 
 
+def read_networks(raw: Raw) -> list:
+    """(network, interface name) of every address that has one"""
+    out = []
+    for line in raw.lines if raw.ran else []:
+        parts = line[:MAX_LINE].split()
+        for item in parts[2:]:
+            if "/" in item and (network := _network(item)):
+                out.append((network, parts[0].split("@")[0]))
+    return out
+
+
+# Addresses set aside for examples. They stand for public ones wherever they turn up.
+_EXAMPLES = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
+
+
+def is_public(address: str) -> bool:
+    """An IPv4 address that the whole internet can send to."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return ip.version == 4 and (ip.is_global or any(ip in n for n in _EXAMPLES))
+
+
 _VIRTUAL = re.compile("(?:" + "|".join(VIRTUAL_INTERFACES) + r")\Z")
 _PROGRAM = re.compile(r'\("([^"]{1,64})",pid=\d+,fd=\d+\)')
+
+
+def is_virtual(interface: str) -> bool:
+    return bool(_VIRTUAL.match(interface))
 
 
 def _scope(address: str, interface: str, interfaces: dict) -> tuple[str, tuple]:
@@ -440,11 +469,15 @@ def _ufw_rule(line: str, n: int) -> FirewallRule | None:
                   target["interface"], origin["interface"]))
     proto = target["proto"] or origin["proto"]
     return FirewallRule(action, families, (proto,) if proto else (), target["ports"],
-                        source, narrow, True, n)
+                        source, narrow, True, n,
+                        (target["interface"] or origin["interface"] or "") if not (
+                            target["network"] and target["network"].prefixlen or origin["ports"]
+                            or target["interface"] and origin["interface"]) else "")
 
 
-def read_firewall(live: Raw, config: Raw, active: Fact) -> Fact:
+def read_firewall(live: Raw, config: Raw, active: Fact, interfaces: Fact) -> Fact:
     result, odd = Firewall(), []
+    here = set(interfaces.value.values()) if interfaces.usable else set()
 
     if active.usable:
         result.others = tuple(u for u in ("firewalld", "nftables")
@@ -480,6 +513,8 @@ def read_firewall(live: Raw, config: Raw, active: Fact) -> Fact:
                 in_table = True
             else:
                 rule = _ufw_rule(text, n) if in_table and len(line) <= MAX_LINE else None
+                if rule and rule.on and rule.on not in here:
+                    rule = replace(rule, on="")          # a rule for a cable that is not there
                 if rule is None:
                     odd.append(n)
                 else:
@@ -704,6 +739,7 @@ def find_planted_text(observations: list) -> list:
 class Machine:
     clock: Fact
     interfaces: Fact
+    networks: list             # (network, interface name)
     sockets: Fact
     firewall: Fact
     ssh: Fact
@@ -750,8 +786,9 @@ def read_machine(observations: list) -> Machine:
     return Machine(
         clock=read_clock(raw("clock")),
         interfaces=interfaces,
+        networks=read_networks(raw("addresses")),
         sockets=read_sockets(raw("listening_ports"), interfaces),
-        firewall=read_firewall(raw("firewall_rules"), raw("firewall_config"), active),
+        firewall=read_firewall(raw("firewall_rules"), raw("firewall_config"), active, interfaces),
         ssh=read_ssh(raw("ssh_settings")),
         updates=read_updates(raw("upgradable")),
         refreshed=read_refreshed(raw("apt_freshness")),

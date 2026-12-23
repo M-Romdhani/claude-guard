@@ -87,7 +87,7 @@ class RealFirewallOutput(Base):
         raw = facts.Raw((SAMPLES / "ufw-status-verbose.txt").read_text().rstrip().split("\n"),
                         True, 0, "", False, False)
         blank = facts.Raw([], False, None, "", False, False)
-        cls.fact = facts.read_firewall(raw, blank, facts.Fact(facts.UNKNOWN))
+        cls.fact = facts.read_firewall(raw, blank, facts.Fact(facts.UNKNOWN), facts.Fact(facts.UNKNOWN))
 
     def who(self, proto, port):
         return rules._through_firewall(proto, port, (4,), self.fact)

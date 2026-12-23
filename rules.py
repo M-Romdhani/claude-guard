@@ -18,10 +18,11 @@ import re
 from datetime import date, datetime, timezone
 
 import knowledge as k
-from facts import (KNOWN, UNKNOWN, Fact, Firewall, Machine, Program, Socket, read_machine, safe_name,
-                   safe_path, safe_sentence)
+from facts import (KNOWN, UNKNOWN, Fact, Firewall, Machine, Program, Socket, is_public, is_virtual,
+                   read_machine, safe_name, safe_path, safe_sentence)
 from report import Check, Finding, Report
 
+PART_OF_SYSTEMD = "a part of systemd"
 EVERYONE, SOME, NOBODY, UNSURE = "everyone", "some", "nobody", "unsure"
 
 UPDATE_COMMAND = "sudo apt update && sudo apt upgrade"
@@ -95,6 +96,8 @@ def _walk(proto: str, port: int, family: int, fw: Firewall) -> str:
             continue
         if not rule.understood:
             unsure = unsure or rule.action == "allow"
+        elif rule.action == "allow" and _opens_a_network(rule) and re.fullmatch(k.REAL_NETWORKS, rule.on):
+            return EVERYONE       # everyone on the cable or Wi-Fi
         elif rule.source is not None or rule.narrow:
             if rule.action == "allow":
                 some = some or _anyone_left(rule.source, refused)
@@ -108,6 +111,11 @@ def _walk(proto: str, port: int, family: int, fw: Firewall) -> str:
         if fw.default == "allow":
             return EVERYONE
     return UNSURE if unsure else SOME if some else NOBODY
+
+
+def _opens_a_network(rule) -> bool:
+    """Anywhere on wlp2s0  ALLOW IN  Anywhere: no port, no sender, only an interface."""
+    return bool(rule.on) and rule.action == "allow" and not (rule.ports or rule.protos or rule.source)
 
 
 def _anyone_left(network, refused: list) -> bool:
@@ -202,12 +210,42 @@ class _Run:
         self.ports: list[dict] = []
         self.exposed: set[str] = set()
         self.told: set[str] = set()      # files already reported as changeable by others
+        # Interfaces that hold a public address, so that the internet reaches them directly.
+        self.public = {name for address, name in (machine.interfaces.value or {}).items()
+                       if is_public(address) and not is_virtual(name)} if machine.interfaces.usable else set()
 
     def check(self, id: str, state: str, detail: str, essential: bool = True) -> None:
         info = next(c for c in k.CHECKS if c.id == id)
         detail = detail[0].upper() + detail[1:]
         self.checks.append(Check(id, info.title, state, detail, list(info.collectors),
                                  info.essential and essential))
+
+    def on_the_internet(self, s: Socket | None) -> bool:
+        """Would the whole internet reach this socket, if the firewall lets everyone in?"""
+        if s is None or not self.public:
+            return bool(self.public)
+        if s.interface:
+            return s.interface in self.public
+        return s.address in ("*", "0.0.0.0", "::") or is_public(s.address)
+
+    def weigh(self, severity: str, hits: list) -> tuple[str, str, str]:
+        """(severity, what to add to its reason, who can reach it) for (socket, reach) pairs."""
+        reaches = [who for _, who in hits]
+        who = next(w for w in (EVERYONE, UNSURE, SOME) if w in reaches)
+        if who == EVERYONE:
+            if any(w == EVERYONE and self.on_the_internet(s) for s, w in hits):
+                return k.one_step_up(severity), " This computer has a public address, so the stranger can " \
+                    "be anyone on the internet" + (", which counts for one step more."
+                                                   if severity in k.NEEDS_ACTION else "."), who
+            return severity, "", who
+        return k.one_step_down(severity), (
+            " One step lower because the firewall only lets some addresses in." if who == SOME else
+            " One step lower because the firewall may already be blocking it, which this scan "
+            "could not read."), who
+
+    def where(self, hits: list) -> str:
+        """network or internet, for a title."""
+        return "internet" if any(w == EVERYONE and self.on_the_internet(s) for s, w in hits) else "network"
 
     def behind(self, s: Socket) -> list:
         """The programs holding this socket. systemd holds many on behalf of
@@ -245,7 +283,7 @@ class _Run:
             self.check("firewall", "problem",
                        "No firewall is installed." if absent else "The firewall is off.")
             self.add(_judged(
-                "firewall-off", evidence_collector=collector,
+                "firewall-off", severity=k.one_step_up("medium") if self.public else "", evidence_collector=collector,
                 what_it_means="Any program on this computer that opens a port can be reached by every "
                               "device on the same network, including public Wi-Fi.",
                 evidence="The ufw command is not on this system, and no other firewall service is running."
@@ -259,7 +297,7 @@ class _Run:
         elif fw.default == "allow":
             self.check("firewall", "problem", "The firewall is on but lets everything in by default.")
             self.add(_judged(
-                "firewall-open", evidence_collector=collector,
+                "firewall-open", severity=k.one_step_up("medium") if self.public else "", evidence_collector=collector,
                 what_it_means="The firewall is running but its basic rule is to accept, so it only "
                               "blocks what someone thought to list.",
                 evidence="The default for incoming connections is 'allow'.",
@@ -294,6 +332,34 @@ class _Run:
                 fix_command="",
                 fix_explanation="No single safe command fixes this. If the block matters, delete that rule and "
                                 "add it again in front, with 'sudo ufw insert 1' and the rest of the rule."))
+
+    def open_networks(self) -> None:
+        """A rule that opens every port on one interface that this computer has."""
+        fw: Firewall = self.m.firewall.value or Firewall()
+        if not self.m.firewall.usable or not fw.on or fw.default == "allow" or not self.m.interfaces.usable:
+            return
+        here = {name for name in self.m.interfaces.value.values() if not is_virtual(name)}
+        lines: dict[str, list] = {}
+        for n, rule in enumerate(fw.rules or []):
+            shut = any(r.action == "deny" and r.understood and not (r.narrow or r.ports or r.protos or r.source)
+                       and set(rule.families) <= set(r.families) for r in fw.rules[:n])
+            if _opens_a_network(rule) and rule.on in here and not shut:
+                lines.setdefault(rule.on, []).append(rule.line)
+        for name, seen in lines.items():
+            real = bool(re.fullmatch(k.REAL_NETWORKS, name))
+            self.add(_judged(
+                "interface-open", id=f"interface-open:{name}",
+                severity="" if real else "low",
+                title=f"The firewall lets everything in from {_short(name)}",
+                what_it_means=f"One rule opens every port to everyone on the network behind {name}. " + (
+                    "That is a cable, Wi-Fi or mobile network, so anyone on it gets past the firewall." if real else
+                    "That looks like a private network, such as Tailscale, WireGuard or ZeroTier. It is right "
+                    "only if every device on it is yours."),
+                evidence_collector="firewall_rules",
+                evidence=f"{'Line' if len(seen) == 1 else 'Lines'} {_join([str(n) for n in seen], 5)} of this output.",
+                fix_command="",
+                fix_explanation="If you did not mean this, list the rules with 'sudo ufw status numbered' and "
+                                "delete that one with 'sudo ufw delete' and its number."))
 
     # ---- network ----
 
@@ -384,18 +450,12 @@ class _Run:
 
     def _exposed(self, service: k.Service, hits: list, starting: tuple = ()) -> None:
         """A finding for one kind of service, open now or opening at next start."""
-        reaches = [who for _, who in hits]
-        who = next(w for w in (EVERYONE, UNSURE, SOME) if w in reaches)
         severity, why, meaning = self._ssh(service) if service.id == "ssh" else \
             (service.severity, service.why, service.meaning)
-        if who != EVERYONE:
-            severity = k.one_step_down(severity)
-            why += (" One step lower because the firewall only lets some addresses in."
-                    if who == SOME else
-                    " One step lower because the firewall may already be blocking it, which this scan "
-                    "could not read.")
+        severity, more, who = self.weigh(severity, hits)
+        why += more
         sockets = [s for s, _ in hits if s is not None]
-        verb = {EVERYONE: "can be reached from the network", SOME: "is open to some addresses",
+        verb = {EVERYONE: f"can be reached from the {self.where(hits)}", SOME: "is open to some addresses",
                 UNSURE: "may be reachable from the network"}[who]
         docker = any("docker-proxy" in s.programs for s in sockets)
         command, note = self._stop(service, docker)
@@ -462,10 +522,10 @@ class _Run:
     def _unpackaged(self, service: k.Service, s: Socket, who: str, programs: list) -> None:
         """A service these rules know, run by a program nobody's package brought."""
         p = min(programs, key=lambda p: KINDS.index(kind_of(p)))
-        severity = k.JUDGEMENTS["unpackaged-service"].severity
+        severity, more, _ = self.weigh(k.JUDGEMENTS["unpackaged-service"].severity, [(s, who)])
         self.add(_judged(
             "unpackaged-service", id=f"unpackaged-service:{service.id}:{s.proto}/{s.port}",
-            severity=severity if who == EVERYONE else k.one_step_down(severity),
+            severity=severity,
             title=f"{_label(p)} on port {s.port} did not come from a package",
             what_it_means=f"This program takes the place of {service.name}. {_WHAT_IT_IS[kind_of(p)]}",
             evidence_collector="port_programs",
@@ -479,17 +539,11 @@ class _Run:
     def _program(self, hits: list) -> None:
         """A program with no rule of its own, but whose origin is known."""
         programs = [p for _, _, group in hits for p in group]
-        reaches = [who for _, who, _ in hits]
-        who = next(w for w in (EVERYONE, UNSURE, SOME) if w in reaches)
         kind = min((kind_of(p) for p in programs), key=KINDS.index)
         first = next(p for p in programs if kind_of(p) == kind)
         key = "program-limited" if _limited(programs) else "program"
-        severity, why = k.JUDGEMENTS[key].severity, k.JUDGEMENTS[key].why
-        if who != EVERYONE:
-            severity = k.one_step_down(severity)
-            why += (" One step lower because the firewall only lets some addresses in." if who == SOME else
-                    " One step lower because the firewall may already be blocking it, which this scan "
-                    "could not read.")
+        pairs = [(s, who) for s, who, _ in hits]
+        severity, more, who = self.weigh(k.JUDGEMENTS[key].severity, pairs)
         ports = sorted({(s.proto, s.port) for s, _, _ in hits})
         meaning = _WHAT_IT_IS[kind]
         if kind.startswith("distribution") and first.intact:
@@ -507,7 +561,7 @@ class _Run:
         self.add(_judged(
             key, id=f"program:{kind}:" + ",".join(f"{p}/{n}" for p, n in ports),
             severity=severity,
-            title=f"{_label(first)} " + {EVERYONE: "can be reached from the network",
+            title=f"{_label(first)} " + {EVERYONE: f"can be reached from the {self.where(pairs)}",
                                          SOME: "is open to some addresses",
                                          UNSURE: "may be reachable from the network"}[who],
             what_it_means=meaning, evidence_collector="port_programs", evidence=evidence + ".",
@@ -518,7 +572,7 @@ class _Run:
                              "If you do not need it, close it. ")
             + ("" if kind == "container" else
                "If you want it for yourself only, look for a setting that makes it listen on 127.0.0.1.")))
-        self.findings[-1].why_severity = why
+        self.findings[-1].why_severity += more
 
     def _strangers(self, hits: list) -> None:
         if not hits:
@@ -526,12 +580,11 @@ class _Run:
         ports = sorted({(s.proto, s.port) for s, _ in hits})
         label = ",".join(f"{p}/{n}" for p, n in ports)
         everyone = any(who == EVERYONE for _, who in hits)
-        severity = k.JUDGEMENTS["unknown-programs"].severity
         self.add(_judged(
             "unknown-programs", id=f"unknown-programs:{label}",
-            severity=severity if everyone else k.one_step_down(severity),
+            severity=self.weigh(k.JUDGEMENTS["unknown-programs"].severity, hits)[0],
             title=f"{_count(len(ports), 'unrecognised port')} "
-                  f"{'can' if everyone else 'may'} be reached from the network",
+                  f"{'can' if everyone else 'may'} be reached from the {self.where(hits)}",
             evidence_collector="listening_ports", evidence=_where([s for s, _ in hits]),
             what_it_means="A program is accepting connections and its port number does not say which "
                           "kind it is. It may be something you run on purpose, like a development "
@@ -573,18 +626,23 @@ class _Run:
             return
         missing = [s for s in self.m.sockets.value if s.proto == "tcp" and not self.behind(s)] \
             if self.m.sockets.usable else []
-        outside = {(e["proto"], e["port"]) for e in self.ports if e["reach"] not in ("", NOBODY)}
+        outside = {(e["proto"], "::" if e["address"] == "*" else e["address"], e["port"])
+                   for e in self.ports if e["reach"] not in ("", NOBODY)}
+        near: set[tuple] = set()             # problems with a program that others can reach
         problems: dict[tuple, list] = {}
         unseen = unchecked = 0
-        for (proto, _, port), programs in fact.value.items():
+        for place, programs in fact.value.items():
             for p in programs:
                 trouble = _trouble(p)
                 if trouble:
-                    problems.setdefault((trouble, p.subject, p.file), []).append((proto, port, p))
+                    key = (trouble, p.subject, p.file)
+                    problems.setdefault(key, []).append((place[0], place[2], p))
+                    if place in outside:
+                        near.add(key)
                 unseen += not p.seen
                 unchecked += p.seen and bool(p.package) and p.intact is None
-        for (trouble, subject, _), hits in list(problems.items())[:12]:
-            self._trouble_found(trouble, hits, any(hit[:2] in outside for hit in hits))
+        for key, hits in list(problems.items())[:12]:
+            self._trouble_found(key[0], hits, key in near)
         if problems:
             self.check("programs", "problem", f"{_count(len(problems), 'program')} behind an open port "
                                               f"{'needs' if len(problems) == 1 else 'need'} a look.")
@@ -615,6 +673,8 @@ class _Run:
             title={"file-changed": f"{name} is not the file its package installed",
                    "file-deleted": f"{name} runs from a file that is gone",
                    "hidden-place": f"{name} runs from a hiding place",
+                   "disguised-program": f"{name} is not the part of the system it seems",
+                   "among-system-files": f"{name} sits among the system's own files",
                    "editable-by-user": f"{name} runs as root, and others can change it",
                    "old-version-running": f"{name} was updated but still runs the old version"}[key],
             what_it_means={
@@ -626,6 +686,10 @@ class _Run:
                 "hidden-place": "This program takes connections. No package installed it, and it sits where "
                                 "people do not look: in shared memory, or in a hidden folder among "
                                 "temporary files.",
+                "disguised-program": "This program takes connections. It is named like a part of the system, but "
+                                     "every real part comes with a package, and no package installed this one.",
+                "among-system-files": "This program takes connections. It sits in a folder that only the package "
+                                      "system should fill, but no package installed it.",
                 "editable-by-user": f"This program has full control of the computer, but its file or a "
                                     f"folder above it can be changed by {others}. Whatever runs under "
                                     "that account could swap it for something else.",
@@ -643,6 +707,11 @@ class _Run:
                                 "If this comes back for something you do not recognise, look into it.",
                 "hidden-place": "Unless you know exactly what this is, treat the computer as broken into: take "
                                 "it off the network, leave it running, and ask someone who can look at it.",
+                "disguised-program": "Unless you know exactly what this is, treat the computer as broken into: "
+                                     "take it off the network, leave it running, and ask someone who can look at it.",
+                "among-system-files": "If you installed it yourself with its maker's own installer, ignore this. "
+                                      "If you do not know it, find out what it is before you use this computer "
+                                      "for anything private.",
                 "editable-by-user": "No single command fixes this safely. Move the program to a folder only "
                                     "root can change, such as /usr/local/lib, and start it from there.",
                 "old-version-running": "Restarts the computer straight away, which restarts the program too. "
@@ -680,8 +749,10 @@ class _Run:
             self.add(_judged(
                 "startup-lookalike", id=f"startup-lookalike:{_unit(s.unit)}",
                 title=f"{_short(_unit(s.unit))} looks like {twin} but is not",
-                what_it_means=f"This service starts with the computer. Its name is almost {twin}, which belongs "
-                              "to the system, but no package installed it.",
+                what_it_means="This service starts with the computer. " + (
+                    "Its name says it is a part of systemd, but systemd has no such part"
+                    if twin == PART_OF_SYSTEMD else
+                    f"Its name is almost {twin}, which belongs to the system") + ", and no package installed it.",
                 evidence_collector="startup_files",
                 evidence=f"File: {safe_path(s.file)}" + (f", which runs {safe_path(s.runs[0])}." if s.runs else "."),
                 fix_command="",
@@ -781,8 +852,10 @@ class _Run:
         pending = fact.value if fact.usable else []
         urgent = [name for name, secure in pending if secure or name in k.BROWSERS]
         if urgent:
-            # "They will install themselves" only holds while the daily refresh works.
-            key = "security-updates-automatic" if self._automatic() and (
+            # "They will install themselves" only holds while the daily refresh works
+            # and no half-installed package is in the way.
+            stuck = self.m.broken.usable and bool(self.m.broken.value)
+            key = "security-updates-automatic" if self._automatic() and not stuck and (
                 age is None or age <= k.UPDATE_LIST_FRESH_DAYS) else "security-updates"
             more = "" if fact.known else "at least "
             self.check("updates", "problem",
@@ -796,8 +869,10 @@ class _Run:
                 evidence_collector="upgradable",
                 evidence=f"{_count(len(pending), 'package')} listed, of which {more}{len(urgent)} from a "
                          "security repository or a web browser's own.",
-                fix_command=UPDATE_COMMAND,
-                fix_explanation="Refreshes the list and installs everything that is waiting. Ubuntu "
+                fix_command=REPAIR_COMMAND if stuck else UPDATE_COMMAND,
+                fix_explanation="Finishes the half-installed packages first, because they stop every other "
+                                "update. Then run 'sudo apt upgrade'." if stuck else
+                                "Refreshes the list and installs everything that is waiting. Ubuntu "
                                 "hands some updates out in stages, so a few may stay on the list for days."))
             return
         if not fact.usable:
@@ -964,6 +1039,7 @@ class _Run:
         fact, admins = self.m.logins, self.m.admins.value if self.m.admins.usable else []
         public = [(who, address, still) for who, address, still in (fact.value if fact.usable else [])
                   if ipaddress.ip_address(address).is_global]
+        tunnel = self._through_a_tunnel()
         if public:
             powerful = sorted({who for who, _, _ in public if who in admins or who == "root"})
             key = "remote-login-admin" if powerful else "remote-login-public"
@@ -988,7 +1064,40 @@ class _Run:
         elif not fact.known:
             self.check("logins", "unknown", f"The login history could not be fully checked: {fact.why}.")
         else:
-            self.check("logins", "ok", "No recent login came from the internet.")
+            self.check("logins", "problem" if tunnel == "high" else "note" if tunnel else "ok",
+                       "No recent login came from the internet" + (
+                           ", but some came over a private network." if tunnel else "."))
+
+    def _through_a_tunnel(self) -> str:
+        """Logins from another device on a network inside a network. Returns the severity, or ""."""
+        found: dict[str, list] = {}
+        for who, address, _ in self.m.logins.value if self.m.logins.usable else []:
+            ip = ipaddress.ip_address(address)
+            for network, name in self.m.networks:
+                if ip.version == network.version and ip in network and not is_virtual(name) \
+                        and not re.fullmatch(k.REAL_NETWORKS + "|lo", name):
+                    found.setdefault(name, []).append((who, address))
+        if not found:
+            return ""
+        names = sorted({who for hits in found.values() for who, _ in hits})
+        disguise = any(f.id.startswith(("disguised-program:", "hidden-place:", "startup-lookalike:"))
+                       for f in self.findings)
+        self.add(_judged(
+            "remote-login-tunnel", severity="high" if disguise else "",
+            title=f"{_short(names[0])} logged in over a private network" if len(names) == 1 else "",
+            what_it_means="These logins came from another device on a private network that this computer has "
+                          "joined, not from your home network. " + (
+                              "The same scan found a program or service in disguise, so this may be how "
+                              "somebody else gets in." if disguise else
+                              "That is how Tailscale, WireGuard and ZeroTier work. Fine if that device is yours."),
+            evidence_collector="recent_logins",
+            evidence=f"{_join(names)} logged in from {_join(sorted({a for h in found.values() for _, a in h}), 3)}, "
+                     f"which belongs to {_join(sorted(found), 3)}.",
+            fix_command="",
+            fix_explanation="Treat the computer as broken into: take it off the network, and change the password "
+                            "from another device." if disguise else
+                            "Nothing to run. Only you can say whether that device is yours."))
+        return "high" if disguise else "info"
 
     def admins(self) -> None:
         fact = self.m.admins
@@ -1077,7 +1186,8 @@ def _twin(unit: str) -> str:
     if name in k.REAL_SERVICES or len(name) < 7:
         return ""
     return next((real for real in sorted(k.REAL_SERVICES) if abs(len(real) - len(name)) <= 2
-                 and _edits(name, real) <= (2 if len(real) >= 12 else 1)), "")
+                 and _edits(name, real) <= (2 if len(real) >= 12 else 1)),
+                PART_OF_SYSTEMD if name.startswith("systemd-") else "")
 
 
 def _edits(a: str, b: str) -> int:
@@ -1104,6 +1214,11 @@ def _hidden_place(path: str) -> bool:
     return path.startswith("/dev/shm/") or bool(re.match(r"/(var/)?tmp/(.*/)?\.(?!mount_)", path))
 
 
+def _disguised(path: str) -> bool:
+    """Named like a part of systemd or a thread of the kernel."""
+    return path.rsplit("/", 1)[-1].lstrip("[").startswith(("systemd-", *k.KERNEL_NAMES))
+
+
 def _identity(programs: list) -> tuple:
     return tuple(sorted({(kind_of(p), p.subject, p.file) for p in programs}))
 
@@ -1126,8 +1241,12 @@ def _trouble(p: Program) -> str:
         return "file-changed"
     if p.package == "" and _hidden_place(p.subject):
         return "hidden-place"
+    if p.package == "" and _disguised(p.subject):
+        return "disguised-program"
     if p.uid == 0 and p.changeable_by not in ("root", "unknown"):
         return "editable-by-user"
+    if p.package == "" and p.subject.startswith(k.PACKAGE_FOLDERS):
+        return "among-system-files"
     return ""
 
 
@@ -1175,6 +1294,7 @@ def judge(observations: list) -> Report:
     run = _Run(read_machine(observations))
     run.firewall()
     run.useless_rules()
+    run.open_networks()
     run.network()
     run.programs()
     run.startup()
