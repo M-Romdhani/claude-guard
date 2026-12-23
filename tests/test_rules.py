@@ -330,6 +330,13 @@ class SeenOnNewComputers(Base):
                           interface_open__tailscale0="low", exposed__postgres="low")
         self.assert_found(scan(State(listeners=[db], open_interface="enp9s0")), exposed__postgres="low")   # no such cable
 
+    def test_a_block_in_front_of_it_keeps_a_network_out(self):
+        head = "Status: active\nDefault: deny (incoming), allow (outgoing)\n\nTo  Action  From\n--  ------  ----\n"
+        for first, opened in (("", True), ("Anywhere DENY IN Anywhere\n", False), ("22/tcp DENY IN Anywhere\n", True),
+                              ("Anywhere DENY IN 192.168.1.20\n", True), ("Anywhere (v6) DENY IN Anywhere (v6)\n", True)):
+            report = scan(State(), firewall_rules=head + first + "Anywhere on wlp2s0 ALLOW IN Anywhere")
+            self.assertEqual(("interface-open:wlp2s0" in found(report), report.audit["problems"]), (opened, []), first)
+
     def test_logins_over_a_private_network(self):
         away = State(tunnel=True, logins=[("med", "10.147.19.10")])
         self.assert_found(scan(away), remote_login_tunnel="info")

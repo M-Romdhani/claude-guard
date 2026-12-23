@@ -151,6 +151,8 @@ class Judging(unittest.TestCase):
         self.assertEqual(self.found(report_for(row(unit="systemd-netwrkd.service", package="x", changeable_by="unknown"))), {})
         self.assertEqual(self.found(report_for(row(unit="systemd-netlinkd.service"))),
                          {"startup-lookalike:systemd-netlinkd.service": "medium"})
+        for name, words in (("systemd-netlinkd", "systemd has no such part"), ("systemd-netwrkd", "almost systemd-networkd")):
+            self.assertIn(words, report_for(row(unit=f"{name}.service")).findings[0].what_it_means)
         for name in ("systemd-networkd", "ollama", "sshd", "redis", "claude-guard", "tailscaled", "nvidia-persistenced"):
             self.assertEqual(rules._twin(name + ".service"), "", name)
 
