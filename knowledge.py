@@ -321,6 +321,15 @@ DESKTOP_PROGRAMS = {
     "Dropbox": frozenset({"dropbox"}), "Steam": frozenset({"steam", "steamwebhelper"}),
 }
 
+# Remote control programs, by the name of the service they install. They call out
+# to their maker, so no open port shows them and the firewall does not stop them.
+REMOTE_CONTROL = {
+    "teamviewerd": "TeamViewer", "anydesk": "AnyDesk", "rustdesk": "RustDesk", "nxserver": "NoMachine",
+    "splashtop-streamer": "Splashtop", "SRStreamer": "Splashtop", "dwagent": "DWService",
+    "chrome-remote-desktop": "Chrome Remote Desktop", "meshagent": "MeshCentral",
+    "connectwisecontrol": "ScreenConnect", "screenconnect": "ScreenConnect", "supremo": "Supremo",
+}
+
 # Linux hands ports in this range to programs that did not ask for a number, so
 # a UDP socket here is usually a browser or a video call.
 SHORT_LIVED = range(32768, 61000)
@@ -466,7 +475,13 @@ JUDGEMENTS = {
         "A program no package installed sits among the system's own files", "medium",
         "Folders such as /usr/bin and /usr/lib belong to the package system, and people's own programs go "
         "to /usr/local or /opt. A few installers ignore that, so it is not proof of anything, but it is "
-        "where a program is least likely to be noticed."),
+        "where a program is least likely to be noticed. It is high when the program also runs as root and "
+        "can be reached from the network."),
+    "remote-control": Judgement(
+        "Remote control software starts by itself", "low",
+        "It lets someone elsewhere see and use this computer, with a number and a password, straight through "
+        "the firewall. Fine when you use it. Left over from one support call, it is a door nobody thinks "
+        "of, and it is medium when no repository brings it updates."),
     "startup-editable": Judgement(
         "Something that starts as administrator can be changed by others", "medium",
         "Any program running under that account can change what root runs at the next start, and so take "
@@ -524,6 +539,11 @@ SUPPORT_ENDS = {
     # Debian
     "stretch": "2022-06-30", "buster": "2024-06-30", "bullseye": "2026-08-31",
     "bookworm": "2028-06-30", "trixie": "2030-06-30",
+}
+# With Ubuntu Pro, which is free for a few computers of one's own.
+PRO_ENDS = {
+    "xenial": "2026-04-23", "bionic": "2028-04-26", "focal": "2030-04-23", "jammy": "2032-04-21",
+    "noble": "2034-04-25", "resolute": "2036-04-23",
 }
 UBUNTU_CODENAMES = frozenset({
     "trusty", "xenial", "bionic", "focal", "jammy", "kinetic", "lunar", "mantic", "noble",

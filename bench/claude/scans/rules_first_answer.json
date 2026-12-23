@@ -1,0 +1,256 @@
+{
+ "01": {
+  "overall": "at_risk",
+  "findings": [
+   [
+    "exposed:vnc",
+    "high"
+   ],
+   [
+    "support-ended",
+    "high"
+   ],
+   [
+    "firewall-off",
+    "medium"
+   ],
+   [
+    "next-start:rdp",
+    "medium"
+   ],
+   [
+    "update-list-old",
+    "medium"
+   ],
+   [
+    "auto-updates-off",
+    "medium"
+   ],
+   [
+    "restart",
+    "medium"
+   ],
+   [
+    "broken-packages",
+    "medium"
+   ]
+  ]
+ },
+ "02": {
+  "overall": "at_risk",
+  "findings": [
+   [
+    "exposed:ssh",
+    "high"
+   ],
+   [
+    "firewall-off",
+    "medium"
+   ],
+   [
+    "exposed:smb",
+    "medium"
+   ],
+   [
+    "exposed:ftp",
+    "medium"
+   ],
+   [
+    "exposed:postgres",
+    "medium"
+   ],
+   [
+    "program:distribution:tcp/8080",
+    "medium"
+   ],
+   [
+    "security-updates",
+    "medium"
+   ],
+   [
+    "restart",
+    "medium"
+   ],
+   [
+    "exposed:rpcbind",
+    "low"
+   ],
+   [
+    "remote-login-public",
+    "low"
+   ]
+  ]
+ },
+ "03": {
+  "overall": "at_risk",
+  "findings": [
+   [
+    "exposed:ssh",
+    "high"
+   ],
+   [
+    "firewall-off",
+    "medium"
+   ],
+   [
+    "exposed:mysql",
+    "medium"
+   ],
+   [
+    "exposed:postgres",
+    "medium"
+   ],
+   [
+    "editable-by-user:udp/41641",
+    "medium"
+   ],
+   [
+    "security-updates",
+    "medium"
+   ],
+   [
+    "program:distribution:tcp/3000",
+    "low"
+   ],
+   [
+    "desktop-apps",
+    "info"
+   ]
+  ]
+ },
+ "04": {
+  "overall": "needs_attention",
+  "findings": [
+   [
+    "firewall-off",
+    "medium"
+   ],
+   [
+    "other-updates",
+    "info"
+   ]
+  ]
+ },
+ "05": {
+  "overall": "at_risk",
+  "findings": [
+   [
+    "security-updates",
+    "high"
+   ],
+   [
+    "program:other-repository:tcp/8096",
+    "medium"
+   ],
+   [
+    "auto-updates-off",
+    "medium"
+   ],
+   [
+    "restart",
+    "medium"
+   ],
+   [
+    "exposed:smb",
+    "low"
+   ]
+  ]
+ },
+ "06": {
+  "overall": "at_risk",
+  "findings": [
+   [
+    "exposed:mongodb",
+    "high"
+   ],
+   [
+    "exposed:vnc",
+    "high"
+   ],
+   [
+    "security-updates",
+    "high"
+   ],
+   [
+    "editable-by-user:tcp/5432",
+    "medium"
+   ],
+   [
+    "auto-updates-off",
+    "medium"
+   ],
+   [
+    "restart",
+    "low"
+   ],
+   [
+    "remote-login-public",
+    "low"
+   ]
+  ]
+ },
+ "07": {
+  "overall": "needs_attention",
+  "findings": [
+   [
+    "program:temporary:tcp/4444",
+    "medium"
+   ],
+   [
+    "remote-login-public",
+    "low"
+   ],
+   [
+    "several-admins",
+    "info"
+   ]
+  ]
+ },
+ "08": {
+  "overall": "needs_attention",
+  "findings": [
+   [
+    "exposed:postgres",
+    "medium"
+   ],
+   [
+    "exposed:ssh",
+    "info"
+   ],
+   [
+    "other-updates",
+    "info"
+   ]
+  ]
+ },
+ "09": {
+  "overall": "needs_attention",
+  "findings": [
+   [
+    "firewall-off",
+    "medium"
+   ],
+   [
+    "security-updates",
+    "medium"
+   ],
+   [
+    "program:distribution-older:tcp/8080",
+    "low"
+   ],
+   [
+    "desktop-apps",
+    "info"
+   ]
+  ]
+ },
+ "10": {
+  "overall": "good",
+  "findings": [
+   [
+    "desktop-apps",
+    "info"
+   ]
+  ]
+ }
+}

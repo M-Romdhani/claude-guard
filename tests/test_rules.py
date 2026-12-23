@@ -113,7 +113,8 @@ class RealFirewallOutput(Base):
                  "To                         Action      From", "--                         ------      ----",
                  "5432 on lo                 ALLOW IN    Anywhere"]
         fact = facts.read_firewall(facts.Raw(lines, True, 0, "", False, False),
-                                   facts.Raw([], False, None, "", False, False), facts.Fact("unknown"))
+                                   facts.Raw([], False, None, "", False, False), facts.Fact("unknown"),
+                                   facts.Fact("unknown"))
         self.assertEqual(rules._through_firewall("tcp", 5432, (4,), fact), "nobody")
 
     def test_ipv6_and_app_profile_forms(self):
@@ -288,6 +289,90 @@ class NoticedByClaude(Base):
         self.assertIsNone(dead(Rule("ALLOW", [(5900, 5910)], "tcp", lan), Rule("DENY", [(5900, 5910)], "tcp", "Anywhere")))
         self.assertEqual(dead(Rule("ALLOW", [], "", lan), Rule("DENY", [(22, 22)], "tcp", lan)), "low")
         self.assertIsNone(dead(Rule("DENY", [(22, 22)], "tcp", "Anywhere"), Rule("DENY", [(22, 22)], "tcp", lan)))
+
+
+class SeenOnNewComputers(Base):
+    """What the scans in bench/claude/fresh and fresh2 taught."""
+
+    def test_a_public_address_makes_the_stranger_the_whole_internet(self):
+        db = Listener("tcp", 5432, "any", "postgres", "postgres")
+        vnc = Listener("tcp", 5900, "any", "x11vnc", "vnc")
+        web = Listener("tcp", 80, "any", "apache2", "web")
+        both = scan(State(firewall="off", listeners=[db, vnc, web], public=True))
+        self.assert_found(both, firewall_off="high", exposed__postgres="high", exposed__vnc="critical",
+                          exposed__web="low")
+        self.assertIn("from the internet", next(f for f in both.findings if f.id == "exposed:vnc").title)
+        db.where = "lan"                    # listens on the home address only
+        self.assertEqual(found(scan(State(firewall="off", listeners=[db], public=True)))["exposed:postgres"], "medium")
+        db.where = "any"                    # and a rule that lets only the home network in
+        report = scan(State(listeners=[db], public=True, rules=[Rule("ALLOW", [], "", "192.168.1.0/24")]))
+        self.assert_found(report, exposed__postgres="low")
+
+    def test_which_addresses_are_public(self):
+        for address, public in (("8.8.8.8", True), ("203.0.113.7", True), ("192.168.1.10", False), ("10.1.1.1", False),
+                                ("100.64.0.9", False), ("169.254.3.3", False), ("172.31.0.1", False),
+                                ("172.32.0.1", True), ("2a00:1450::1", False), ("fe80::1", False), ("x", False)):
+            text = f"lo UNKNOWN 127.0.0.1/8\nenp3s0 UP {address}/24"
+            self.assertEqual(facts.is_public(address), public, address)
+            if address != "x":
+                report = scan(State(firewall="off"), addresses=text)
+                self.assertEqual((found(report)["firewall-off"], report.audit["problems"]),
+                                 ("high" if public else "medium", []), address)
+        # The internet cannot send to a virtual machine's network.
+        report = scan(State(firewall="off"), addresses="docker0 UP 8.8.8.8/24")
+        self.assertEqual((found(report)["firewall-off"], report.audit["problems"]), ("medium", []))
+
+    def test_a_whole_network_let_in(self):
+        db = Listener("tcp", 5432, "any", "postgres", "postgres")
+        self.assert_found(scan(State(listeners=[db], open_interface="wlp2s0")),
+                          interface_open__wlp2s0="medium", exposed__postgres="medium")
+        self.assert_found(scan(State(listeners=[db], open_interface="tailscale0", tunnel=True)),
+                          interface_open__tailscale0="low", exposed__postgres="low")
+        self.assert_found(scan(State(listeners=[db], open_interface="enp9s0")), exposed__postgres="low")   # no such cable
+
+    def test_logins_over_a_private_network(self):
+        away = State(tunnel=True, logins=[("med", "10.147.19.10")])
+        self.assert_found(scan(away), remote_login_tunnel="info")
+        away.startup = [("systemd-netlinkd.service", "lookalike")]
+        self.assertEqual(found(scan(away))["remote-login-tunnel"], "high")
+        self.assertEqual(found(scan(State(logins=[("med", "10.147.19.10")]))), {})      # no such network here
+
+    def test_updates_cannot_install_themselves_past_a_broken_package(self):
+        report = scan(State(updates=[("openssl", "security")], broken=["libfoo"]))
+        self.assert_found(report, security_updates="high", broken_packages="medium")
+        self.assertEqual(next(f for f in report.findings if f.id == "security-updates").fix_command,
+                         "sudo dpkg --configure -a")
+
+    def test_ubuntu_pro_keeps_an_old_release_supported(self):
+        waiting = [("openssl", "security")]
+        self.assertIn("support-ended", found(scan(State(release="focal", updates=waiting))))
+        report = scan(State(release="focal", updates=waiting, pro=True))
+        self.assertNotIn("support-ended", found(report))
+        self.assertIn("2030-04-23", next(c for c in report.checks if c.id == "support").detail)
+        # Also seen in a program that came from there. Someone else's version number does not count.
+        for origin, supported in (("distribution", True), ("another repository", False)):
+            obs = sim.observations(State(release="focal", listeners=[Listener("tcp", 22, "local", "sshd", "ssh")]))
+            o = next(o for o in obs if o.name == "port_programs")
+            o.output = o.output.replace('"1.0-1"', '"1.0-1+esm2"').replace('"distribution"', f'"{origin}"')
+            report = engine.analyse(obs)
+            self.assertEqual(("support-ended" not in found(report), report.audit["problems"]), (supported, []))
+        later = scan(State(release="focal", updates=waiting, pro=True), clock="1910000000")       # July 2030
+        self.assertIn("support-ended", found(later))
+
+    def test_remote_control_software(self):
+        report = scan(State(remote_control="TeamViewer"))
+        self.assertEqual(found(report), {"remote-control:TeamViewer": "low"})
+        self.assertEqual(report.overall, "good")
+        for unit, name in (("chrome-remote-desktop@med.service", "Chrome Remote Desktop"),
+                           ("connectwisecontrol-0123abcd.service", "ScreenConnect")):
+            report = scan(State(), active_services=f"{unit} loaded active running x\nufw.service loaded active exited x")
+            self.assertIn(f"remote-control:{name}", found(report))
+            self.assertEqual(report.audit["problems"], [])
+        self.assertEqual(found(scan(State(), active_services="anydeskfake.service loaded active running x")), {})
+
+    def test_web_traffic_over_udp(self):
+        self.assert_found(scan(State(firewall="off", listeners=[Listener("udp", 443, "any", "caddy", "web")])),
+                          firewall_off="medium", exposed__web="low")
 
 
 class NextStart(Base):

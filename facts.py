@@ -77,6 +77,7 @@ class Program:
     state: str = ""
     changeable_by: str = "unknown"
     package: str | None = None     # "" = no package installed it; None = not looked up
+    version: str = ""
     about: str = ""
     origin: str = ""
     intact: bool | None = None
@@ -267,6 +268,11 @@ def is_public(address: str) -> bool:
     except ValueError:
         return False
     return ip.version == 4 and (ip.is_global or any(ip in n for n in _EXAMPLES))
+
+
+def from_the_internet(address: str) -> bool:
+    ip = ipaddress.ip_address(address)
+    return is_public(address) or ip.version == 6 and (ip.is_global or ip in ipaddress.ip_network("2001:db8::/32"))
 
 
 _VIRTUAL = re.compile("(?:" + "|".join(VIRTUAL_INTERFACES) + r")\Z")
@@ -575,6 +581,16 @@ def read_updates(raw: Raw) -> Fact:
     return _finish(found, odd, raw)
 
 
+def read_extended(raw: Raw, programs: Fact) -> bool:
+    """Is Ubuntu Pro at work? Its repositories are named -infra-security and
+    -apps-security, and apt only lists them on a computer that is signed up.
+    A package that came from there has "esm" in its version."""
+    listed = any(s.endswith(("-infra-security", "-apps-security")) for line in raw.lines
+                 if (match := _UPDATE.match(line[:MAX_LINE].strip())) for s in match["suites"].split(","))
+    return listed or any(p.origin.startswith("distribution") and re.search(r"[+~]esm\d", p.version)
+                         for group in (programs.value if programs.usable else {}).values() for p in group)
+
+
 def read_refreshed(raw: Raw) -> Fact:
     """when the update list was last refreshed (newest stamp)"""
     # One of the two files is normally missing on Debian; any other error is not normal.
@@ -744,6 +760,7 @@ class Machine:
     firewall: Fact
     ssh: Fact
     updates: Fact
+    extended: bool             # signs of Ubuntu Pro's extended security updates
     refreshed: Fact
     restart: Fact
     restart_packages: Fact
@@ -781,6 +798,7 @@ def read_machine(observations: list) -> Machine:
 
     interfaces = read_interfaces(raw("addresses"))
     active = read_active(raw("active_services"))
+    programs = read_programs(raw("port_programs"))
     enabled_obs, ports_obs = by_name.get("enabled_services"), by_name.get("listening_ports")
     package = r"([a-z0-9][a-z0-9+.\-]{0,127})\s*\Z"
     return Machine(
@@ -791,6 +809,7 @@ def read_machine(observations: list) -> Machine:
         firewall=read_firewall(raw("firewall_rules"), raw("firewall_config"), active, interfaces),
         ssh=read_ssh(raw("ssh_settings")),
         updates=read_updates(raw("upgradable")),
+        extended=read_extended(raw("upgradable"), programs),
         refreshed=read_refreshed(raw("apt_freshness")),
         restart=read_marker(raw("reboot_required")),
         restart_packages=read_names(raw("reboot_packages"), package),
@@ -802,7 +821,7 @@ def read_machine(observations: list) -> Machine:
         logins=read_logins(raw("recent_logins")),
         release=read_release(raw("os_release")),
         startup=read_startup(raw("startup_files")),
-        programs=read_programs(raw("port_programs")),
+        programs=programs,
         full_view=raw("port_programs").ran and "belong to other accounts" not in raw("port_programs").errors,
         timers_listed=bool(enabled_obs and "timer" in enabled_obs.command),
         ports_by_root=raw("firewall_rules").ran and raw("firewall_rules").exit_code == 0

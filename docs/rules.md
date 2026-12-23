@@ -1,6 +1,6 @@
 # The rules
 
-Rules version 1.1. Written by `docs/make_rules_page.py` from `knowledge.py`; do not edit by hand.
+Rules version 1.2. Written by `docs/make_rules_page.py` from `knowledge.py`; do not edit by hand.
 
 "Own judgement" means no public source was found that rates it, so the reason is all there is. If you disagree with a severity, change it in `knowledge.py` and, for the second opinion, in the short table at the top of `checker.py`.
 
@@ -39,7 +39,7 @@ One step is taken off when the firewall only lets some addresses in, or when it 
 | Printer discovery (cups-browsed) | UDP 631 | medium | It takes a step by the user, printing, before anything runs. Updated versions no longer open this port. | [ubuntu-cups](https://ubuntu.com/blog/cups-remote-code-execution-vulnerability-fix-available) |
 | Printer sharing (CUPS) | TCP 631 | low | CUPS listens only locally unless sharing was turned on, and it offers printing, not access. | none, own judgement |
 | Service directory (rpcbind) | TCP 111; UDP 111 | low | It gives away information, not access. CISA says to disable services you do not need. | [cisa-home](https://www.cisa.gov/tips/st15-002) |
-| Web server | TCP 80, 443 | low | Pages are meant to be read by others. What the pages allow cannot be judged from here. | none, own judgement |
+| Web server | TCP 80, 443; UDP 443 | low | Pages are meant to be read by others. What the pages allow cannot be judged from here. | none, own judgement |
 
 SSH moves with its settings: keys only is info, passwords is medium, passwords with root login is high, and accounts without a password is critical. Settings that could not be read count as passwords.
 
@@ -93,12 +93,17 @@ The scan follows the port to the process, the file it runs and the package that 
 | This system no longer gets security updates | high | New holes stay open for good. CISA lists unsupported software first among its bad practices. | [cisa-eol](https://www.cisa.gov/stopransomware/bad-practices) |
 | Security updates for this system end soon | low | Nothing is wrong yet; this is time to plan the upgrade. | [distro-info](https://packages.debian.org/sid/distro-info-data) |
 | Some packages are only half installed | medium | A half-installed package can block every later update, security ones included. | none, own judgement |
+| The firewall lets everything in on one network | medium | On that network the firewall does nothing, whatever its other rules say. For a cable or Wi-Fi that is as bad as having it off. For a private network such as Tailscale or WireGuard it is low, because people do that on purpose for their own devices. | none, own judgement |
 | A firewall rule never applies | low | ufw stops at the first rule that fits. Whoever wrote the later one believes something is blocked that is not. | none, own judgement |
 | A network service was not installed by a package | medium | It takes the place of a program your distribution ships and updates, gets no fixes itself, and nothing here can vouch for it. People do build their own; a replaced login server is also a known way to keep a door open. | none, own judgement |
 | A program that takes connections runs from a hiding place | high | No package installed it, and it sits in shared memory or in a hidden folder among temporary files. Ordinary software does not install itself there. | none, own judgement |
+| A program that takes connections pretends to be part of the system | high | Its file is named like a part of systemd or of the kernel, but no package installed it. Real parts of the system always come with a package, so the name is there to be overlooked. | none, own judgement |
+| A program no package installed sits among the system's own files | medium | Folders such as /usr/bin and /usr/lib belong to the package system, and people's own programs go to /usr/local or /opt. A few installers ignore that, so it is not proof of anything, but it is where a program is least likely to be noticed. It is high when the program also runs as root and can be reached from the network. | none, own judgement |
+| Remote control software starts by itself | low | It lets someone elsewhere see and use this computer, with a number and a password, straight through the firewall. Fine when you use it. Left over from one support call, it is a door nobody thinks of, and it is medium when no repository brings it updates. | none, own judgement |
 | Something that starts as administrator can be changed by others | medium | Any program running under that account can change what root runs at the next start, and so take over the computer. Someone has to get into the account first, which is why this is not high. | none, own judgement |
-| A start-up service has almost the name of a real one | medium | No package installed it, and its name is a letter or two away from one that belongs to the system. That can be a typing mistake, and it is a common disguise. | none, own judgement |
+| A start-up service has almost the name of a real one | medium | No package installed it, and its name is a letter or two away from one that belongs to the system, or starts with systemd- although systemd has no such part. That can be a mistake, and it is a common disguise. | none, own judgement |
 | Start-up services that no package installed | info | Installers and people add these all the time. Listed so that one you do not know stands out. | none, own judgement |
+| Someone logged in over a private network | info | Normal for people who use Tailscale, WireGuard or ZeroTier to reach their own computer. It is high when the same scan finds a program or service in disguise, because such a network is also how someone else keeps a way in. | none, own judgement |
 | An administrator account was used from the internet | medium | Usually this is the owner, travelling. If not, someone else controls the computer, so it is worth the minute it takes to check. | none, own judgement |
 | Someone logged in from the internet | low | Usually this is the owner, travelling. The rules cannot tell who it was, only that it came from outside the home network, so they ask you to check. | none, own judgement |
 | More than one account can change the whole system | info | Normal on a shared computer. Listed so that an account you do not know stands out. | none, own judgement |
@@ -121,5 +126,5 @@ Only when nothing is at medium or above and every check below that could have ra
 | Pending restart | medium | yes | `reboot_required`, `reboot_packages` |
 | System still supported | high | yes | `os_release`, `clock` |
 | Package health | medium | yes | `dpkg_health` |
-| Logins from the internet | medium | no: newer systems no longer keep this history | `recent_logins`, `sudo_group` |
+| Logins from the internet | high | no: newer systems no longer keep this history | `recent_logins`, `sudo_group`, `addresses` |
 | Administrator accounts | info | no | `sudo_group` |

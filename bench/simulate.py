@@ -115,6 +115,8 @@ class State:
     startup: list = field(default_factory=list)     # (unit, "by-hand" | "lookalike" | "editable" | "own")
     public: bool = False          # holds a public address, beside its home one
     tunnel: bool = False          # has joined a private network such as Tailscale
+    pro: bool = False             # Ubuntu Pro; only drawn for a release it matters to
+    remote_control: str = ""      # "" | TeamViewer | AnyDesk
     open_interface: str = ""      # a first rule that lets everything in on this interface
 
 
@@ -187,6 +189,10 @@ def draw(rng: random.Random) -> State:
     if s.tunnel and rng.random() < 0.4:
         s.logins.append((rng.choice(["med", "alice"]), "10.147.19.10"))
     s.open_interface = rng.choice(["", "", "", "", "tailscale0", "wlp2s0", "docker0", "enp9s0"])
+    s.pro = s.release == "focal" and rng.random() < 0.5
+    s.remote_control = rng.choice(["", "", "", "", "TeamViewer", "AnyDesk"])
+    if s.logins and rng.random() < 0.3:
+        s.logins.append(("med", "2001:db8:7::9"))
     return s
 
 
@@ -221,7 +227,7 @@ def account_of(x: Listener) -> int:
         return 0                                     # only a program of root's is worth taking over
     if x.kind == "stranger":
         return {"distribution": 130, "older": 131, "distribution-own": 1000, "added": 0, "single": 132,
-                "by-hand": 0, "disguised": 0, "among": 132, "container": 0}.get(x.origin, 1000)
+                "by-hand": 0, "disguised": 0, "among": 0 if x.port % 16 else 132, "container": 0}.get(x.origin, 1000)
     return PACKAGED[x.program][1] if x.program in PACKAGED else 1000
 
 
@@ -322,6 +328,10 @@ def observations(s: State) -> list[Observation]:
         if x.service in BOOT and not x.docker:
             enabled += BOOT[x.service]
             active += BOOT[x.service]
+    if s.remote_control:
+        unit = {"TeamViewer": "teamviewerd.service", "AnyDesk": "anydesk.service"}[s.remote_control]
+        enabled.append(unit)
+        active.append(unit)
     if s.docker_running:
         enabled.append("docker.service")
         active.append("docker.service")
@@ -332,6 +342,8 @@ def observations(s: State) -> list[Observation]:
     for name, kind in s.updates:
         suites = {"security": f"{s.release}-updates,{s.release}-security", "browser": "stable",
                   "normal": f"{s.release}-updates"}[kind]
+        if s.pro and kind == "security":
+            suites = f"{s.release}-infra-security"
         updates.append(f"{name}/{suites} 2.0-1ubuntu1 amd64 [upgradable from: 1.0-1ubuntu1]")
     periodic = {"off": ("1", "0"), "on": ("1", "1"), "timers": ("1", "1"), "master": ("1", "1")}[s.automatic]
     settings = ['APT::Periodic "";', f'APT::Periodic::Update-Package-Lists "{periodic[0]}";',
@@ -500,6 +512,8 @@ def _program_truth(s: State, strangers: dict, reachable: dict) -> dict[str, str]
         ports = sorted((x.proto, x.port) for x in group)
         out[f"{name}:" + ",".join(f"{a}/{b}" for a, b in ports)] = {
             "file-changed": "high", "hidden-place": "high", "disguised-program": "high",
+            "among-system-files": "high" if any(
+                id(x) in reachable and account_of(x) == 0 for x in group) else "medium",
             "old-version-running": "medium" if any(id(x) in reachable for x in group) else "low"}.get(name, "medium")
     return out
 
@@ -612,7 +626,9 @@ def truth(s: State) -> dict[str, str]:
         out["auto-updates-off"] = "medium"
     if s.restart != "no":
         out["restart"] = "low" if s.restart == "minor" else "medium"
-    if s.release in ("focal", "plucky", "bullseye"):
+    # Pro only shows in a waiting update from its repositories: nothing else in these scans names it.
+    signed_up = s.pro and any(kind == "security" for _, kind in s.updates)
+    if s.release in ("plucky", "bullseye") or s.release == "focal" and not signed_up:
         out["support-ended"] = "high"
     if s.broken:
         out["broken-packages"] = "medium"
@@ -632,6 +648,8 @@ def truth(s: State) -> dict[str, str]:
     if any(a.startswith("10.147.") for _, a in s.logins):
         out["remote-login-tunnel"] = "high" if any(
             id.startswith(("startup-lookalike", "hidden-place", "disguised-program")) for id in out) else "info"
+    if s.remote_control:
+        out[f"remote-control:{s.remote_control}"] = "low"
     if len(s.admins) > 1:
         out["several-admins"] = "info"
     return out

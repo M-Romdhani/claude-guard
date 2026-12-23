@@ -285,6 +285,30 @@ class Judging(unittest.TestCase):
                 f = next(f for f in report.findings if f.id == f"{id}:tcp/5432")
                 self.assertEqual((f.severity, f.fix_command), (severity, command))
 
+    def test_disguises_and_places(self):
+        for file, uid, expected in (
+                ("/usr/lib/systemd/systemd-netlinkd", 0, ("disguised-program", "high")),
+                ("/opt/x/kworker-u8", 1000, ("disguised-program", "high")),
+                ("/dev/shm/a", 1000, ("hidden-place", "high")), ("/var/tmp/.cache/a", 1000, ("hidden-place", "high")),
+                ("/usr/lib/snapd/snap-refresh-helper", 0, ("among-system-files", "high")),
+                ("/usr/bin/tool", 999, ("among-system-files", "medium")),
+                ("/usr/local/bin/tool", 0, None), ("/opt/tool/tool", 0, None), ("/tmp/tool", 1000, None)):
+            with self.subTest(file):
+                got = self.ids(with_rows(lambda rows: [{**rows[0], "file": file, "uid": uid, "changeable_by": "root"}],
+                                         [stranger(origin="by-hand")]))
+                extra = [(i.split(":")[0], s) for i, s in got.items() if not i.startswith("program:")]
+                self.assertEqual(extra, [expected] if expected else [])
+        # The same names from a package are the real thing.
+        got = self.ids(with_rows(lambda rows: [{**rows[0], "file": "/usr/lib/systemd/systemd-netlinkd"}],
+                                 [stranger(origin="distribution")]))
+        self.assertEqual(got, {"program:distribution:tcp/8080": "low"})
+
+    def test_two_programs_on_one_port_number_are_kept_apart(self):
+        # One on every address, and an updated one that only this computer can reach.
+        report = report_for([Listener("tcp", 5432, "any", "postgres", "postgres"),
+                             Listener("tcp", 5432, "local", "postgres", "postgres", trouble="old", name="other")])
+        self.assertEqual(self.ids(report)["old-version-running:tcp/5432"], "low")
+
     def test_an_older_helper_is_pointed_out(self):
         obs = sim.observations(State())
         self.assertFalse(engine.analyse(obs).engine["old_helper"])

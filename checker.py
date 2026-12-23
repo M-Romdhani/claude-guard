@@ -46,7 +46,7 @@ FIXED = {
     "rule-without-effect": {"low"},
     "auto-updates-stuck": {"low", "medium"}, "startup-editable": {"medium"},
     "startup-lookalike": {"medium"}, "startup-by-hand": {"info"}, "remote-login-admin": {"medium"},
-    "disguised-program": {"high"}, "among-system-files": {"medium"},
+    "disguised-program": {"high"}, "remote-control": {"low", "medium"},
 }
 # Ports whose meaning the checker knows by itself: (protocol, port) -> service.
 WELL_KNOWN = {
@@ -64,6 +64,8 @@ LAST_SUPPORTED = {     # codename -> last month with regular (Debian: LTS) secur
     "stonking": "2027-07", "buster": "2024-06", "bullseye": "2026-08", "bookworm": "2028-06",
     "trixie": "2030-06",
 }
+EXTENDED = {"xenial": "2026-04", "bionic": "2028-04", "focal": "2030-04", "jammy": "2032-04", "noble": "2034-04",
+            "resolute": "2036-04"}                   # with Ubuntu Pro
 UNITS = {
     "telnetd", "telnet.socket", "redis-server", "mongod", "elasticsearch", "memcached", "vino-server",
     "xrdp", "gnome-remote-desktop", "ssh", "sshd", "ssh.socket", "smbd", "nmbd", "samba-ad-dc",
@@ -177,7 +179,7 @@ class Scan:
         if self.public is None:
             self.public = {(name, address) for name, version, address, *_ in self.networks()
                            if version == "4" and not _bridge(name)
-                           and not any(low <= address <= high for _, low, high in _HOME)}
+                           and not any(low <= address <= high for _, low, high in _PRIVATE)}
         public = self.public
         if host is None or not public:
             return bool(public)
@@ -566,7 +568,11 @@ def _missed(scan, findings, checks, bad) -> None:
     code = _codename(scan)
     today = _month(scan)
     if code in LAST_SUPPORTED and today:
-        must(today > LAST_SUPPORTED[code], "support-ended", "a system that is no longer supported")
+        if _pays_for_more(scan) and code in EXTENDED:
+            if today <= EXTENDED[code] and "support-ended" in findings:
+                bad.append("the report says support has ended, but this system gets extended updates")
+        else:
+            must(today > LAST_SUPPORTED[code], "support-ended", "a system that is no longer supported")
     for row in filter(None, scan.programs()):
         if trouble := _file_trouble(row):
             must(True, trouble, f"something wrong with the file behind port {row.get('port')}")
@@ -619,6 +625,13 @@ def _internet_login(scan) -> str:
     return seen
 
 
+def _pays_for_more(scan) -> bool:
+    """Signs of Ubuntu Pro: its repositories in the update list, or one of its packages in use."""
+    return bool(re.search(r"/\S*-(infra|apps)-security[, ]", scan.text("upgradable"))) or any(
+        str(r.get("origin", "")).startswith("distribution") and re.search(r"[+~]esm\d", str(r.get("version", "")))
+        for r in filter(None, scan.programs()))
+
+
 def _tunnel_logins(scan) -> bool:
     """Did someone log in from a network that is neither a cable, Wi-Fi, nor virtual machines?"""
     tunnels = [(v, low, high) for name, v, _, low, high in scan.networks()
@@ -634,19 +647,15 @@ def _tunnel_logins(scan) -> bool:
 
 
 # Networks that are not the internet, written out by hand (IANA's special-purpose lists).
+# The ones kept for examples are left out: they stand for public addresses.
 _PRIVATE = [_range(n) for n in (
-    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
-    "192.0.0.0/24", "192.0.2.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24",
-    "203.0.113.0/24", "240.0.0.0/4")]
-# For this computer's own address, the three networks kept for examples count as public.
-_HOME = [_range(n) for n in (
     "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
     "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/3")]
 
 
 def _from_the_internet(version: str, address: int) -> bool:
     if version == "6":
-        return address >> 125 == 1 and address >> 96 != 0x20010DB8       # 2000::/3 without the examples
+        return address >> 125 == 1                                       # 2000::/3
     return not any(low <= address <= high for _, low, high in _PRIVATE)
 
 
@@ -695,6 +704,10 @@ def _witnesses(scan, findings, bad) -> None:
         and '::Unattended-Upgrade "1"' in scan.text("auto_updates"),
         "rule-without-effect": lambda: _shadowed(wall),
         "remote-login-tunnel": lambda: _tunnel_logins(scan),
+        "remote-control": lambda: re.search(
+            r"^(teamviewerd|anydesk|rustdesk|nxserver|splashtop-streamer|SRStreamer|dwagent|chrome-remote-desktop"
+            r"|meshagent|connectwisecontrol|screenconnect|supremo)\S*\.service ",
+            scan.text("enabled_services") + "\n" + scan.text("active_services"), re.M),
         "startup-by-hand": lambda: any(r.get("package") == "" for r in filter(None, scan.startup())),
         "several-admins": lambda: scan.text("sudo_group").count(",") >= 1,
         "planted-text": lambda: True, "odd-output": lambda: True,
@@ -768,6 +781,13 @@ def _severity_ok(f: dict, report: dict, scan) -> bool:
         return severity == ("high" if scan.faces_the_internet() else "medium")
     if kind == "interface-open":
         return severity == ("medium" if _cable_or_wifi(rest) else "low")
+    if kind == "among-system-files":
+        rows = [r for r in filter(None, scan.programs()) if _file_trouble(r) == kind
+                and f"{r.get('proto')}/{r.get('port')}" in rest.split(",")]
+        reached = {(p["proto"], p["port"], p["address"].replace("*", "::")) for p in ports
+                   if p["reach"] not in ("", "nobody")}
+        loud = any(r.get("uid") == 0 and (r["proto"], r["port"], r["address"]) in reached for r in rows)
+        return severity == ("high" if loud else "medium")
     if kind == "remote-login-tunnel":
         disguise = any(o["id"].startswith(("disguised-program", "hidden-place", "startup-lookalike"))
                        for o in report["findings"])

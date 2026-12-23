@@ -149,6 +149,8 @@ class Judging(unittest.TestCase):
         self.assertEqual(self.found(report_for(row(unit="systemd-netwrkd.service"))),
                          {"startup-lookalike:systemd-netwrkd.service": "medium"})
         self.assertEqual(self.found(report_for(row(unit="systemd-netwrkd.service", package="x", changeable_by="unknown"))), {})
+        self.assertEqual(self.found(report_for(row(unit="systemd-netlinkd.service"))),
+                         {"startup-lookalike:systemd-netlinkd.service": "medium"})
         for name in ("systemd-networkd", "ollama", "sshd", "redis", "claude-guard", "tailscaled", "nvidia-persistenced"):
             self.assertEqual(rules._twin(name + ".service"), "", name)
 

@@ -84,7 +84,7 @@ class EveryCollectorEveryWay(unittest.TestCase):
                    "reboot_packages": set(), "dpkg_health": {"broken-packages"},
                    "auto_updates": {"auto-updates-off", "auto-updates-stuck"}, "os_release": {"support-ended"},
                    "sudo_group": {"several-admins", "remote-login-admin"},
-                   "recent_logins": {"remote-login-public", "remote-login-admin"}}
+                   "recent_logins": {"remote-login-public", "remote-login-admin", "remote-login-tunnel"}}
             lost = before - after - own.get(name, set())
             self.assertEqual(lost, set(), f"machine {n}: breaking {name} ({how}) lost {lost}")
 

@@ -18,7 +18,8 @@ import re
 from datetime import date, datetime, timezone
 
 import knowledge as k
-from facts import (KNOWN, UNKNOWN, Fact, Firewall, Machine, Program, Socket, is_public, is_virtual,
+from facts import (KNOWN, UNKNOWN, Fact, Firewall, Machine, Program, Socket, from_the_internet,
+                   is_public, is_virtual,
                    read_machine, safe_name, safe_path, safe_sentence)
 from report import Check, Finding, Report
 
@@ -628,21 +629,18 @@ class _Run:
             if self.m.sockets.usable else []
         outside = {(e["proto"], "::" if e["address"] == "*" else e["address"], e["port"])
                    for e in self.ports if e["reach"] not in ("", NOBODY)}
-        near: set[tuple] = set()             # problems with a program that others can reach
         problems: dict[tuple, list] = {}
         unseen = unchecked = 0
         for place, programs in fact.value.items():
             for p in programs:
                 trouble = _trouble(p)
                 if trouble:
-                    key = (trouble, p.subject, p.file)
-                    problems.setdefault(key, []).append((place[0], place[2], p))
-                    if place in outside:
-                        near.add(key)
+                    problems.setdefault((trouble, p.subject, p.file), []).append(
+                        (place[0], place[2], p, place in outside))
                 unseen += not p.seen
                 unchecked += p.seen and bool(p.package) and p.intact is None
         for key, hits in list(problems.items())[:12]:
-            self._trouble_found(key[0], hits, key in near)
+            self._trouble_found(key[0], hits)
         if problems:
             self.check("programs", "problem", f"{_count(len(problems), 'program')} behind an open port "
                                               f"{'needs' if len(problems) == 1 else 'need'} a look.")
@@ -661,15 +659,19 @@ class _Run:
             self.check("programs", "ok", "No program behind an open port was changed after it was "
                                          "installed." + left)
 
-    def _trouble_found(self, key: str, hits: list, reachable: bool) -> None:
+    def _trouble_found(self, key: str, hits: list) -> None:
+        """hits: (protocol, port, program, can others reach it) for each port this file is behind"""
         p = hits[0][2]
+        reachable = any(near for *_, near in hits)
+        root_reachable = any(near and p.uid == 0 for *_, p, near in hits)
         if key == "editable-by-user":
             self.told.add(p.subject)
-        name, ports = _label(p), sorted({(proto, port) for proto, port, _ in hits})
+        name, ports = _label(p), sorted({(proto, port) for proto, port, *_ in hits})
         others = safe_name(p.changeable_by)
         self.add(_judged(
             key, id=f"{key}:" + ",".join(f"{a}/{b}" for a, b in ports[:6]),
-            severity="" if reachable or key != "old-version-running" else "low",
+            severity="low" if key == "old-version-running" and not reachable else
+            "high" if key == "among-system-files" and root_reachable else "",
             title={"file-changed": f"{name} is not the file its package installed",
                    "file-deleted": f"{name} runs from a file that is gone",
                    "hidden-place": f"{name} runs from a hiding place",
@@ -718,6 +720,31 @@ class _Run:
                                        "Save your work first.",
             }[key]))
 
+    def remote_control(self) -> None:
+        """Programs that let someone in without an open port."""
+        units = {u for fact in (self.m.enabled, self.m.active) if fact.usable for u in fact.value}
+        found: dict[str, str] = {}
+        for unit in sorted(units):
+            stem = unit.removesuffix(".service").split("@")[0]
+            for start, name in k.REMOTE_CONTROL.items():
+                if stem == start or stem.startswith(start + "-"):
+                    found[name] = unit
+        for name, unit in found.items():
+            mine = [p for group in (self.m.programs.value if self.m.programs.usable else {}).values()
+                    for p in group if p.unit == unit]
+            stale = any(kind_of(p) == "no-repository" for p in mine)
+            self.add(_judged(
+                "remote-control", id=f"remote-control:{name}", severity="medium" if stale else "",
+                title=f"{name} can let someone control this computer",
+                what_it_means=f"{name} runs in the background and connects through its maker's servers, so the "
+                              "firewall does not stop it. Whoever has its number and password can use this "
+                              "computer." + (" No repository brings it updates." if stale else ""),
+                evidence_collector="enabled_services" if self.m.enabled.usable and unit in self.m.enabled.value
+                else "active_services",
+                evidence=f"The service {_unit(unit)} is on the list.", fix_command="",
+                fix_explanation="Nothing to do if you use it, apart from keeping it up to date. If it is left "
+                                "over from a support call, remove it with your software centre."))
+
     def startup(self) -> None:
         """What starts by itself: could only root have changed it, and who put it there?"""
         fact = self.m.startup
@@ -739,8 +766,8 @@ class _Run:
                 "startup-editable", id=f"startup-editable:{_unit(s.unit)}",
                 title=f"{_short(_unit(s.unit))} starts as root, and others can change it",
                 what_it_means="This service starts with the computer and has full control of it, but "
-                              f"{safe_name(s.changeable_by)} can change a file it uses. Whatever runs under that account could change what "
-                              "the computer runs as administrator.",
+                              f"{safe_name(s.changeable_by)} can change a file it uses. Whatever runs under "
+                              "that account could change what the computer runs as administrator.",
                 evidence_collector="startup_files", evidence=f"File: {safe_path(s.changeable)}.",
                 fix_command="",
                 fix_explanation="No single command fixes this safely. Copy what the service runs to a folder only "
@@ -991,6 +1018,9 @@ class _Run:
             return
         ends = date.fromisoformat(k.SUPPORT_ENDS[code])
         today = datetime.fromtimestamp(clock.value, timezone.utc).date()
+        if self.m.extended and code in k.PRO_ENDS and ends < today:
+            ends = date.fromisoformat(k.PRO_ENDS[code])
+            name += ", with Ubuntu Pro,"
         left = (ends - today).days
         ubuntu = code in k.UBUNTU_CODENAMES
         upgrade = RELEASE_COMMAND if ubuntu else ""
@@ -1038,7 +1068,7 @@ class _Run:
     def logins(self) -> None:
         fact, admins = self.m.logins, self.m.admins.value if self.m.admins.usable else []
         public = [(who, address, still) for who, address, still in (fact.value if fact.usable else [])
-                  if ipaddress.ip_address(address).is_global]
+                  if from_the_internet(address)]
         tunnel = self._through_a_tunnel()
         if public:
             powerful = sorted({who for who, _, _ in public if who in admins or who == "root"})
@@ -1297,6 +1327,7 @@ def judge(observations: list) -> Report:
     run.open_networks()
     run.network()
     run.programs()
+    run.remote_control()
     run.startup()
     run.next_start()
     run.updates()

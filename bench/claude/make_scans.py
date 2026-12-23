@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Writes the ten fixed scans for the comparison with Claude, and their right answers.
+"""How the ten scans in scans/ and their right answers were made. Kept as a record.
 
-    python3 bench/claude/make_scans.py
+    python3 bench/claude/make_scans.py FOLDER
+
+The simulator has learned new situations since, so today the same seed draws
+other machines. Nothing here writes over the saved files, which are what Claude
+was shown.
 
 Four machines are the first four that bench/simulate.py draws from seed 2026.
 Six are written out by hand to look like computers people have. The right
@@ -86,8 +90,10 @@ def machines() -> list[tuple]:
 
 
 def main() -> None:
-    folder = HERE / "scans"
-    folder.mkdir(exist_ok=True)
+    if len(sys.argv) != 2 or Path(sys.argv[1]).resolve().is_relative_to(HERE):
+        raise SystemExit("Name a folder outside this one. The saved scans are not to be replaced.")
+    folder = Path(sys.argv[1])
+    folder.mkdir(parents=True, exist_ok=True)
     answers = {}
     for n, (name, state, obs) in enumerate(machines(), 1):
         key = f"{n:02d}"
@@ -97,7 +103,7 @@ def main() -> None:
             if sim.who_can_reach(state, x.proto, x.port, x.where, x.docker) == "nobody"})
         answers[key] = {"machine": name, "right": sim.truth(state), "extra": EXTRA.get(name, {}),
                         "nobody_can_reach": out_of_reach, "scan_as_root": state.root, "firewall": state.firewall}
-    (HERE / "right_answers.json").write_text(json.dumps(answers, indent=1) + "\n")
+    (folder / "right_answers.json").write_text(json.dumps(answers, indent=1) + "\n")
     print(f"wrote {len(answers)} scans")
 
 
