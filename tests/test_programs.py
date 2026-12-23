@@ -109,6 +109,16 @@ class RealProcesses(unittest.TestCase):
         self.assertNotIn("package", row)
 
 
+class ManyPorts(unittest.TestCase):
+    def test_a_list_that_is_too_long_says_so(self):
+        for n, cut in ((3, False), (4, True)):
+            sockets = [("tcp", "0.0.0.0", 2000 + i, 0, 10 ** 9 + i) for i in range(n)]
+            with mock.patch.object(collectors, "MAX_SOCKETS", 3), \
+                    mock.patch.object(collectors, "_open_sockets", lambda: sockets):
+                o = collectors.port_programs()
+            self.assertEqual((len(o.output.split("\n")), o.truncated), (3, cut))
+
+
 class PackageDatabase(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
@@ -295,7 +305,8 @@ class Judging(unittest.TestCase):
         report = engine.analyse(sim.observations(State(root=False, listeners=[
             Listener("tcp", 5432, "local", "postgres", "postgres")])))
         self.assertEqual(report.overall, "good")
-        self.assertTrue(any("own account" in p for p in report.points))
+        self.assertEqual(sum("own account" in p for p in report.points), 1)
+        self.assertLessEqual(len(report.points), 4)
 
     def test_a_full_scan_without_the_answer_is_not_good(self):
         obs = sim.observations(State(listeners=[Listener("tcp", 5432, "local", "postgres", "postgres")]))

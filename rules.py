@@ -201,6 +201,7 @@ class _Run:
         self.findings: list[Finding] = []
         self.ports: list[dict] = []
         self.exposed: set[str] = set()
+        self.told: set[str] = set()      # files already reported as changeable by others
 
     def check(self, id: str, state: str, detail: str, essential: bool = True) -> None:
         info = next(c for c in k.CHECKS if c.id == id)
@@ -604,6 +605,8 @@ class _Run:
 
     def _trouble_found(self, key: str, hits: list, reachable: bool) -> None:
         p = hits[0][2]
+        if key == "editable-by-user":
+            self.told.add(p.subject)
         name, ports = _label(p), sorted({(proto, port) for proto, port, _ in hits})
         others = safe_name(p.changeable_by)
         self.add(_judged(
@@ -656,7 +659,8 @@ class _Run:
         for s in fact.value:
             # Changing the unit file, or what root runs, gives root. Changing what
             # an ordinary account runs gives only that account.
-            if s.changeable_by not in ("root", "unknown") and (
+            # The same file behind an open port has been reported just before.
+            if s.changeable_by not in ("root", "unknown") and s.changeable not in self.told and (
                     s.account == "root" or s.changeable not in s.runs):
                 editable.append(s)
             if s.package == "":

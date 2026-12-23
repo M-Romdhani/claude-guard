@@ -127,6 +127,19 @@ class Judging(unittest.TestCase):
         unit = {**loose, "account": "med", "changeable": "/etc/systemd/system/tool.service"}
         self.assertEqual(self.found(report_for(row(**unit))), {"startup-editable:tool.service": "medium"})
 
+    def test_one_file_is_reported_once(self):
+        # A service behind an open port, started at boot, from a file med can change.
+        obs = sim.observations(State(listeners=[
+            sim.Listener("tcp", 3000, "local", "node", kind="stranger", origin="personal", trouble="editable")]))
+        port = next(json.loads(o.output) for o in obs if o.name == "port_programs")
+        o = next(o for o in obs if o.name == "startup_files")
+        same = row(runs=[port["file"]], changeable_by="med", changeable=port["file"], package="x")
+        other = {**same, "unit": "b.service", "changeable": "/home/med/b", "runs": ["/home/med/b"]}
+        o.output = "\n".join(json.dumps(r) for r in (same, other, {"ordinary": 1}))
+        report = engine.analyse(obs)
+        self.assertEqual({i: s for i, s in self.found(report).items() if "editable" in i},
+                         {"editable-by-user:tcp/3000": "medium", "startup-editable:b.service": "medium"})
+
     def test_this_projects_own_old_timer_would_have_been_found(self):
         old = row(unit="claude-guard.service", runs=["/home/med/claude-guard/scan.sh"], changeable_by="med",
                   changeable="/home/med/claude-guard/scan.sh")

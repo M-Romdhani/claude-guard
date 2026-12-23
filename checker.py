@@ -509,7 +509,9 @@ def _missed(scan, findings, checks, bad) -> None:
         if trouble := _file_trouble(row):
             must(True, trouble, f"something wrong with the file behind port {row.get('port')}")
     startup = scan.startup()
-    editable = sum(_root_uses_an_open_file(r) for r in filter(None, startup))
+    told = {r.get("runs") or r.get("file") for r in filter(None, scan.programs())
+            if _file_trouble(r) == "editable-by-user"}
+    editable = sum(_root_uses_an_open_file(r) and r.get("changeable") not in told for r in filter(None, startup))
     if editable and sum(f.startswith("startup-editable:") for f in findings) < min(editable, 8):
         bad.append("something root starts can be changed by others, but the report does not say so")
     if checks.get("startup", {}).get("state") in ("ok", "note") and (

@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import engine  # noqa: E402
 import facts  # noqa: E402
+import knowledge as k  # noqa: E402
 import rules  # noqa: E402
 from bench import simulate as sim  # noqa: E402
 from bench.simulate import Listener, Rule, State  # noqa: E402
@@ -257,6 +258,11 @@ class NoticedByClaude(Base):
                 self.assertEqual((found(report), report.audit["problems"]), (expected, []))
         text = next(f for f in scan(State(logins=[("med", "8.8.4.4")])).findings if f.id == "remote-login-admin")
         self.assertIn("still open", text.evidence)
+        self.assertEqual(text.title, "med logged in from the internet, with administrator rights")
+        both = scan(State(), recent_logins="med pts/1 8.8.4.4 Mon Dec 21 10:00 - 11:20  (01:20)\n"
+                                           "root pts/2 8.8.4.4 Mon Dec 21 10:00 - 11:20  (01:20)").findings[0]
+        self.assertIn("med and root logged in from 8.8.4.4", both.evidence)
+        self.assertEqual(both.title, k.JUDGEMENTS["remote-login-admin"].title)
         ended = scan(State(), recent_logins="med pts/1 8.8.4.4 Mon Dec 21 10:00 - 11:20  (01:20)").findings[0]
         self.assertNotIn("still open", ended.evidence)
 
