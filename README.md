@@ -24,12 +24,17 @@ for Ubuntu, Debian and systems built on them. Elsewhere most checks will say
 
 ```bash
 python3 guard.py                      # scan and explain -- changes nothing
-sudo python3 guard.py                 # fuller data (firewall rules, SSH settings)
+python3 guard.py --full               # fuller data (firewall rules, SSH settings)
 python3 guard.py --why                # the reason and source behind each severity
 python3 guard.py --apply              # offer each fix, one confirmation each
 python3 guard.py --json > scan.json   # machine-readable
 python3 checker.py scan.json          # have the independent checker re-read it
 ```
+
+`--full` needs the [helper](#privileged-helper-for-the-desktop-app), and your
+desktop asks for your password. Please don't use `sudo python3 guard.py`: a file
+your account can edit is a file any program you run can edit, so it should not
+be what root runs.
 
 ## Design
 
@@ -144,10 +149,10 @@ Turns Guard from something you remember to run into something that watches.
 sudo ./install-timer.sh
 ```
 
-**That is the only command you need.** From then on the scan runs daily by
-itself and notifies you if something needs attention -- there is nothing to
-remember and nothing else to start. Everything below is optional: ways to check
-on it, or to remove it.
+From then on the scan runs daily by itself and notifies you if something needs
+attention. **Run that command again after each `git pull`**, because the daily
+scan uses its own copy (see below). The app tells you when the copy is old.
+Everything below is optional: ways to check on it, or to remove it.
 
 The timer runs as root so the scan can read firewall rules and unit state -- the
 things a plain user run cannot see. It writes `/var/lib/claude-guard/latest.json`,
@@ -158,18 +163,30 @@ that matters could not be completed.
 ```bash
 sudo systemctl start claude-guard.service          # run one now
 journalctl -u claude-guard.service -n 30           # what happened
-sudo cat /var/lib/claude-guard/latest.json         # the report
+python3 guard.py --observations /var/lib/claude-guard/latest.json   # read the report
 ```
 
 ```bash
-sudo ./install-timer.sh --uninstall   # stop and remove the timer
+sudo ./install-timer.sh --uninstall   # stop and remove the timer and its copy
 ```
+
+**What root runs is not what you can edit.** The installer copies the scan to
+`/usr/libexec/claude-guard-timer`, owned by root, and the timer runs only that
+copy. Before switching the timer on it checks that nobody but root can change
+the copy or any folder above it, and asks systemd what it would really run.
+`scan.sh` checks again on every run and stops if the answer has changed. Python
+is started so that it ignores your environment variables and any package outside
+the standard library.
+
+Versions before December 2026 ran the scan straight from your claude-guard
+folder. `git pull` does not change a timer that is already installed. After it,
+the old timer stops scanning and tells you to install it again.
 
 Reports describe open ports, sudo membership, LAN neighbours and login history —
 recon material for anyone else with a local account. `/var/lib/claude-guard` is
-therefore `0750`, owned by root and the installing user's group, so the app can
-read its own history without a password prompt and nobody else can read it at
-all. If you installed before this, `sudo ./install-timer.sh` again to tighten it.
+therefore closed to everyone but root and the installing user's group, so the app
+can read its own history without a password prompt and nobody else can read it at
+all.
 
 **The timer never applies a fix.** It reports and notifies; you decide.
 
@@ -237,7 +254,7 @@ brief local access would wait for.
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests -t .   # 102 tests, under 10 s
+python3 -m unittest discover -s tests -t .   # 114 tests, about 10 s
 python3 bench/benchmark.py                   # invented machines with known answers
 python3 bench/stress.py                      # sizes and inputs far beyond a desktop
 ```
@@ -249,6 +266,9 @@ python3 bench/stress.py                      # sizes and inputs far beyond a des
   payloads that used to need a real API call.
 - `test_checker.py`: spoiled reports and planted bugs that the checker must catch.
 - `test_actions.py`: the allowlist boundary, mostly refusals.
+- `test_timer.py`: nothing the daily scan runs can be edited by a normal account.
+  Seven of its tests run the real installer in a sealed-off copy of the system
+  folders. They need root and are skipped without it.
 - `test_decisions.py`, `test_collectors.py`, `test_project.py`: saved decisions,
   the commands themselves, and the promises on this page.
 
@@ -269,7 +289,9 @@ These are the reasons the code is shaped the way it is:
    disagrees, the report says so and is never shown as good.
 5. **A deny-list backstops the rest.** `FORBIDDEN` in `guard.py` refuses anything
    that deletes data, pipes a download into a shell, or disables the firewall.
-6. **No passwordless sudo, ever.** `--apply` runs the command in your own shell,
+6. **Root runs only root's files.** The helper and the daily scan each use a copy
+   that nobody but root can change, and check that before they start.
+7. **No passwordless sudo, ever.** `--apply` runs the command in your own shell,
    so `sudo` prompts *you*. Do not "fix" the root-only collectors with a NOPASSWD
    sudoers rule: a security tool with standing root is a better target than the
    threats it looks for.
@@ -278,11 +300,10 @@ These are the reasons the code is shaped the way it is:
 
 ```bash
 git pull
-sudo helper/install-helper.sh     # needed: the commands it runs have changed
+sudo helper/install-helper.sh     # the commands it runs have changed
+sudo ./install-timer.sh           # if you use the daily scan: the old timer no longer works
 ```
 
-- An installed timer keeps working. Running `sudo ./install-timer.sh` again tidies
-  its unit file.
 - Nothing reads the API key any more. You can delete `~/.config/claude-guard/env`,
   `/etc/claude-guard/env` and `.venv`, and revoke the key.
 - `--model` is gone, and so is `requirements.txt`.

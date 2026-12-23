@@ -5,7 +5,7 @@
     python3 guard.py --json          # machine-readable output
     python3 guard.py --apply         # additionally offer fixes, one confirmation each
     python3 guard.py --why           # also show the reason and source for each severity
-    sudo python3 guard.py            # fuller data (firewall rules, SSH settings)
+    python3 guard.py --full          # fuller data (firewall rules, SSH settings); asks for your password
 
 Design: deterministic collectors gather facts, fixed rules judge them, a
 separate checker re-reads the result, and a human approves every change.
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -34,6 +35,11 @@ BADGE = {"good": "\033[92mGOOD\033[0m", "incomplete": "\033[93mNOT FULLY CHECKED
          "needs_attention": "\033[93mNEEDS ATTENTION\033[0m", "at_risk": "\033[91mAT RISK\033[0m"}
 MARK = {"ok": "\033[92mok\033[0m     ", "problem": "\033[93mproblem\033[0m",
         "note": "\033[90mnote\033[0m   ", "unknown": "\033[93mnot read\033[0m"}
+
+# Installed by helper/install-helper.sh and owned by root. Asking it to read what
+# only root can read is why nobody needs to start this file with sudo: a file
+# your own account can edit is a file any program you run can edit.
+HELPER = "/usr/libexec/claude-guard-helper"
 
 # Commands we refuse to run under --apply no matter where they came from. Every
 # command the rules can suggest is a constant, so nothing should ever match;
@@ -84,7 +90,7 @@ def print_report(report: Report, why: bool = False) -> None:
         print(f"  {MARK.get(c.state, c.state)}  {c.detail}")
     if any(c.state == "unknown" for c in report.checks):
         print(f"\n  {DIM}'not read' means just that, not that it is fine. "
-              f"sudo python3 guard.py can read more.{RESET}")
+              f"python3 guard.py --full can read more.{RESET}")
     if report.engine.get("old_helper"):
         print(f"\n  {DIM}The installed helper is older than this copy and collects less. "
               f"Update it: sudo helper/install-helper.sh{RESET}")
@@ -129,6 +135,19 @@ def offer_fixes(report: Report) -> None:
         print(f"   {DIM}-> {status}{RESET}\n")
 
 
+def collect_with_helper() -> str:
+    """The root-only reads, through the polkit helper. Judging stays here."""
+    if not os.path.exists(HELPER):
+        raise OSError("the helper is not installed; run: sudo helper/install-helper.sh")
+    try:
+        proc = subprocess.run(["pkexec", HELPER, "collect"], stdout=subprocess.PIPE, text=True)
+    except FileNotFoundError:
+        raise OSError("pkexec is not installed") from None
+    if proc.returncode != 0:
+        raise OSError(f"the helper was not allowed to run, or failed (exit {proc.returncode})")
+    return proc.stdout
+
+
 def read_observations(raw: str) -> list[Observation]:
     """Collector output from the helper, or from a saved report."""
     data = json.loads(raw)
@@ -143,17 +162,26 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Explain what actually matters about this machine's security.")
     parser.add_argument("--json", action="store_true", help="print the report as JSON and exit")
     parser.add_argument("--why", action="store_true", help="show the reason and source for each severity")
-    parser.add_argument("--observations", metavar="PATH",
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--full", action="store_true",
+                        help="also read what only root can (firewall rules, SSH settings), through "
+                             "the installed helper; your desktop asks for your password")
+    source.add_argument("--observations", metavar="PATH",
                         help="judge collector output from PATH ('-' for stdin) instead of collecting. "
                              "Takes the privileged helper's output, or a saved report")
     parser.add_argument("--apply", action="store_true",
                         help="after reporting, offer each fix with a separate confirmation")
     args = parser.parse_args()
 
-    if args.observations:
+    if args.observations or args.full:
         try:
-            observations = read_observations(
-                sys.stdin.read() if args.observations == "-" else Path(args.observations).read_text())
+            if args.full:
+                raw = collect_with_helper()
+            elif args.observations == "-":
+                raw = sys.stdin.read()
+            else:
+                raw = Path(args.observations).read_text()
+            observations = read_observations(raw)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             print(f"Scan failed: could not read the collected output ({exc}).", file=sys.stderr)
             return 1

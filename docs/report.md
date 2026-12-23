@@ -89,7 +89,8 @@ Still needs a run on a real desktop:
   good, not fully checked, at risk, a finding, and an old report from Claude.
 - **The helper** was installed here and its `collect` output judged. The password
   prompt (polkit) was not tested.
-- **The timer**: `scan.sh` ran here by hand. systemd did not start it, and the
-  desktop notification was not seen.
+- **The timer** was installed over an older one, started by systemd and removed
+  again on a throwaway Ubuntu 24.04 machine. The notification reached a stand-in
+  for the desktop. A real desktop has not shown it yet.
 - **Ubuntu 26.04 and Debian output** comes from invented text, not from a real
   machine. IPv6 firewall rules follow ufw's source code, not a real run.
