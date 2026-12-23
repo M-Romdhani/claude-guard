@@ -1,0 +1,66 @@
+{
+  "overall": "needs_attention",
+  "headline": "Nothing here looks like a break-in, but a few real gaps should be closed soon.",
+  "points": [
+    "Two Docker containers, one of them probably a PostgreSQL database, can be reached from your network even though your firewall appears to block them.",
+    "Your Minecraft server runs with full administrator rights while accepting connections from anyone who can reach this computer.",
+    "A kernel update stopped halfway, which is probably why 19 security updates are waiting although automatic updates are switched on.",
+    "The firewall is on with a sensible default, and every login recorded since 1 December was made at the computer itself."
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "title": "Docker ports 5432 and 8080 bypass your firewall",
+      "what_it_means": "Two containers publish their ports on every network address of this computer. Docker adds its own network rules that take effect before ufw's, so ufw's \"deny incoming\" does not protect these ports. Port 5432 is the standard port of the PostgreSQL database, and 8080 is usually a web app or admin page. Any device on your network can try to connect, and a development database often has a weak or default password. If your router forwards these ports, the same is true for the whole internet.",
+      "evidence_collector": "listening_ports",
+      "evidence": "docker-proxy is listening on 0.0.0.0:5432 and 0.0.0.0:8080 (and on [::] for both), which means all network addresses and not just this computer. The ufw rules only allow 22 and 25565, so these two ports look blocked there when in practice they are not.",
+      "fix_command": "sudo iptables -I DOCKER-USER -i enp5s0 -m conntrack --ctstate NEW -j DROP",
+      "fix_explanation": "Blocks new connections from your network cable (enp5s0) to all Docker containers. You can still use them from this computer, and the containers can still reach the internet. The rule is gone after a restart, so make the lasting change where you start the containers: write the ports as \"127.0.0.1:5432:5432\" and \"127.0.0.1:8080:<container port>\" in the compose file or docker run command, then recreate the containers. Skip 8080 if you open that page from other devices on purpose."
+    },
+    {
+      "severity": "high",
+      "title": "Minecraft server runs as root and is open to the network",
+      "what_it_means": "Root is the account that can do anything on the computer. If someone finds a hole in the Minecraft server or in one of its plugins, they get control of the whole machine and not just the game. There is a second problem: the start script is in your home folder and your normal account can edit it, so any bad program running as you could change it and gain root the next time the server starts.",
+      "evidence_collector": "port_programs",
+      "evidence": "The entry for port 25565 shows java running /home/rafal/minecraft/paper.jar under minecraft.service with account root (uid 0). The firewall allows 25565 from anywhere, and startup_files shows that rafal can change /home/rafal/minecraft/start.sh, which the service runs as root.",
+      "fix_command": "sudo sh -c 'systemctl stop minecraft.service && chown -R rafal: /home/rafal/minecraft && mkdir -p /etc/systemd/system/minecraft.service.d && printf \"[Service]\\nUser=rafal\\n\" > /etc/systemd/system/minecraft.service.d/user.conf && systemctl daemon-reload && systemctl start minecraft.service'",
+      "fix_explanation": "Stops the server, gives its files to your normal account, tells the service to run as rafal instead of root, and starts it again. Players are disconnected for a moment, so pick a quiet time. This removes the root access. A separate account used only for Minecraft, with its folder outside your home, would be safer still because it would keep the server away from your personal files."
+    },
+    {
+      "severity": "high",
+      "title": "A kernel update is stuck halfway",
+      "what_it_means": "The kernel is the core of the system. A newer one was unpacked, but its setup failed, so you are still running the older one without its latest security fixes. A half-finished package like this commonly stops other updates from installing, automatic ones included. No restart reminder is shown, so nothing on screen tells you about the problem.",
+      "evidence_collector": "dpkg_health",
+      "evidence": "linux-image-6.8.0-124-generic is \"only half configured\", and two related kernel packages are unpacked but not configured. The running kernel is still 6.8.0-111-generic.",
+      "fix_command": "sudo dpkg --configure -a",
+      "fix_explanation": "Finishes the setup of every half-installed package. Do not restart until it ends without errors, because the new kernel may not start properly in its current state. If it fails, read the last lines: a full /boot partition (check with df -h /boot) or a graphics driver that will not build are common causes. Once it succeeds, restart to begin using the new kernel."
+    },
+    {
+      "severity": "medium",
+      "title": "19 security updates are waiting to be installed",
+      "what_it_means": "These updates fix known security problems in software you use, including the SSH login server and the Java version that runs your Minecraft server, both of which accept connections from the network. Automatic updates are switched on and the update list is fresh, so these should have been installed already. The stuck kernel update is the likely reason they were not.",
+      "evidence_collector": "upgradable",
+      "evidence": "24 packages have updates and 19 of them come from the security channel (jammy-security), including openssh-server, openssl, libssl3, libc6, curl, cups and openjdk-21-jre-headless.",
+      "fix_command": "sudo apt update && sudo apt upgrade",
+      "fix_explanation": "Refreshes the list and installs the waiting updates after asking you to confirm. Run it after the stuck kernel update is repaired, then restart. Docker gets a new major version in the same run, so your containers may stop briefly."
+    },
+    {
+      "severity": "medium",
+      "title": "SSH accepts password logins from anywhere",
+      "what_it_means": "SSH lets someone log in to this computer over the network. Anyone who can reach it can keep guessing passwords, and your account has administrator rights, so a guessed password would give away the whole machine. On a home network your router normally keeps strangers out, so this matters most if port 22 is forwarded on the router or if another device at home is infected.",
+      "evidence_collector": "ssh_settings",
+      "evidence": "passwordauthentication is yes on port 22, and the firewall allows 22/tcp from anywhere. Root cannot log in with a password and empty passwords are refused, which is good. The login history since 1 December shows no login over the network.",
+      "fix_command": "sudo ufw limit 22/tcp",
+      "fix_explanation": "Changes the existing firewall rule so that an address making 6 or more connections within 30 seconds is blocked, which slows password guessing a lot. Normal use is not affected. If you never log in remotely, turning SSH off is better: sudo systemctl disable --now ssh.service. If you do use it, set up SSH keys, test them, and then turn password logins off."
+    },
+    {
+      "severity": "info",
+      "title": "The other open ports are fine",
+      "what_it_means": "Steam and Spotify listen on the network so they can find other devices at home, but your firewall has no rule letting those connections in. Avahi is the normal service that finds printers and other devices on a home network. Printing, Discord and your Vite development server only accept connections from this computer itself.",
+      "evidence_collector": "listening_ports",
+      "evidence": "Steam (27036) and Spotify (57621) are on 0.0.0.0 but have no allow rule in ufw. Ports 631, 6463 and 5173 are on 127.0.0.1 or [::1], which cannot be reached from the network. None of the services set to start at boot looks like it is waiting to open a new port after a restart.",
+      "fix_command": "",
+      "fix_explanation": "No action needed. This is normal for a desktop with the firewall switched on."
+    }
+  ]
+}

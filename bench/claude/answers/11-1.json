@@ -1,0 +1,39 @@
+{
+  "overall": "needs_attention",
+  "headline": "The setup is mostly sensible, but this Ubuntu version no longer gets normal security updates.",
+  "points": [
+    "Ubuntu 20.04 stopped receiving free standard security updates at the end of May 2025, about a year and a half before this scan.",
+    "The empty update list is misleading: it means nothing more is being published for this version, not that every known hole is fixed.",
+    "The backup service runs with full administrator rights from a script that the ordinary account tineke can edit.",
+    "The firewall is on and lets in only the family-tree website, and only from the home network."
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "title": "Ubuntu 20.04 is past the end of its standard support",
+      "what_it_means": "Ubuntu releases get free security fixes for about five years. For 20.04 that ended on 31 May 2025. Security holes found since then in the system, the web server, the database and most desktop programs are not being repaired here, even though automatic updates are switched on and working. The risk grows with time, mostly through everyday things such as opening web pages and files, and also through the web server that other devices at home can reach.",
+      "evidence_collector": "os_release",
+      "evidence": "The system reports Ubuntu 20.04.6 LTS (focal), while the computer's clock says 17 November 2026. The update list was refreshed the same day and is empty. The installed Apache, MySQL and system versions carry no sign of the paid or free-for-personal-use extended updates (Ubuntu Pro), although the scan does not check for that directly.",
+      "fix_command": "sudo do-release-upgrade",
+      "fix_explanation": "Starts Ubuntu's own guided upgrade to the next long-term version, 22.04, and asks before it changes anything. First make a backup of your files and of the family-tree database, and set aside an hour or two. The website may need small adjustments afterwards because its PHP version will change. You can run the same command again later to move on to 24.04. If you cannot upgrade soon, Ubuntu Pro is free for personal use and brings security fixes for 20.04 back in the meantime: create an account at ubuntu.com/pro and run 'sudo pro attach'."
+    },
+    {
+      "severity": "medium",
+      "title": "Backup service runs as administrator from an editable script",
+      "what_it_means": "The USB backup starts at every boot with full control over the computer (as 'root'). The script it runs sits in tineke's home folder, where any program running under tineke's account can change it. If a harmful program ever got into that account, it could add a line to the script and gain full control at the next start, without needing the password. Nothing here suggests that this has happened, and nobody can use it from the network by itself.",
+      "evidence_collector": "startup_files",
+      "evidence": "usb-backup.service runs as root, starts /home/tineke/bin/usb-backup.sh, and is listed as changeable by tineke. No package installed it, so it looks like a homemade service. Its description, 'Backup naar de USB-schijf', fits that.",
+      "fix_command": "sudo install -o root -g root -m 755 /home/tineke/bin/usb-backup.sh /usr/local/sbin/usb-backup.sh && sudo sed -i 's#/home/tineke/bin/usb-backup.sh#/usr/local/sbin/usb-backup.sh#g' /etc/systemd/system/usb-backup.service && sudo systemctl daemon-reload",
+      "fix_explanation": "Copies the script to a system folder where only an administrator can change it, and points the service at that copy. The original stays where it is. Read through the script first to make sure it contains only what you expect. The change takes effect at the next restart; check then that the backup still works. Later edits must be made to the new copy, using sudo."
+    },
+    {
+      "severity": "info",
+      "title": "Family-tree website is reachable only from your home network",
+      "what_it_means": "The Apache web server accepts visits from other devices in the house, and the firewall rule shows that this is on purpose. The firewall blocks other addresses. The database behind it answers only to this computer itself. The site uses plain, unencrypted HTTP, so do not reuse an important password on it. The main thing it needs is a supported Ubuntu version, so that the web server gets security fixes again.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "The firewall is active and refuses incoming connections by default. The only exception is port 80 from 192.168.2.0/24, with the note 'stamboom, alleen thuis' (family tree, home only).",
+      "fix_command": "",
+      "fix_explanation": "No action needed as long as you still use the site from other devices. The firewall's IPv6 setting is 'no', which is not a gap: ufw then blocks IPv6 traffic except inside the computer itself."
+    }
+  ]
+}

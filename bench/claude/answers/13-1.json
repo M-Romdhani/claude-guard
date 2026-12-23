@@ -1,0 +1,39 @@
+{
+  "overall": "needs_attention",
+  "headline": "This machine is well locked down, but it needs a restart to finish a system update.",
+  "points": [
+    "A newer Linux kernel (7.0.0-31) is installed, but the machine is still running the older 7.0.0-28 until it restarts.",
+    "The firewall is on and blocks incoming traffic by default; only the web server (ports 80 and 443) and the WireGuard tunnel are open to everyone.",
+    "SSH remote login accepts keys only, refuses root, and can be reached only from the house network or through your own tunnel.",
+    "The photo and password sites on port 443 are open to the internet, and Ubuntu's automatic updates do not keep the apps in Docker containers current."
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "title": "Restart needed to start using the new kernel",
+      "what_it_means": "The kernel is the core of the operating system. An updated one has been installed, but a kernel update only takes effect after a restart, so any security fixes in it are not protecting you yet. This matters a bit more here than on an ordinary desktop, because this machine serves websites to the internet. The system's DNS resolver was also updated on disk while its old copy kept running, and the same restart sorts that out.",
+      "evidence_collector": "reboot_required",
+      "evidence": "The marker says \"System restart required\". The packages waiting for it are linux-image-7.0.0-31-generic and linux-base, while the running kernel is 7.0.0-28-generic. The machine last started on 7 December.",
+      "fix_command": "sudo systemctl reboot",
+      "fix_explanation": "Restarts the machine so it loads the new kernel. Pick a quiet moment: DNS for the house, Home Assistant, the photo and password sites and your SSH session will all drop for a few minutes. The network services seen running are set to start again by themselves; check afterwards that your Docker containers came back."
+    },
+    {
+      "severity": "low",
+      "title": "Internet-facing and hand-installed apps need their own updates",
+      "what_it_means": "Automatic updates are on, but by default they cover Ubuntu's own packages. The apps running in Docker (Home Assistant and the two behind your web server, which your firewall notes describe as photos and passwords) and the hand-installed AdGuard Home are outside that. Caddy, the web server, comes from a separate repository, so it is probably not updated automatically either, although no Caddy update is waiting now. The photo and password apps matter most, because anyone on the internet can reach their login pages and they hold your most private data. This scan cannot tell whether these apps are out of date.",
+      "evidence_collector": "port_programs",
+      "evidence": "AdGuard Home (/opt/AdGuardHome/AdGuardHome) and Home Assistant (in Docker) are listed with \"no repository\", and Caddy with \"another repository\". Ports 2283 and 8222 belong to docker-proxy, meaning containers sit behind them; both are bound to 127.0.0.1, so they are not directly reachable from the network.",
+      "fix_command": "sudo docker ps",
+      "fix_explanation": "Only lists your running containers and the image version each one uses; it changes nothing. Compare those versions with each project's latest release and update the photo and password apps first. AdGuard Home can be updated from its own web page. If you only use the password site yourself, making it reachable only through your WireGuard tunnel would be safer still."
+    },
+    {
+      "severity": "info",
+      "title": "Two routine firmware-tool updates are waiting",
+      "what_it_means": "fwupd, the tool that updates device firmware, and its library have a small newer version available. They come from Ubuntu's regular updates channel, not the security one, so this is ordinary upkeep and not urgent.",
+      "evidence_collector": "upgradable",
+      "evidence": "Only fwupd and libfwupd3 are listed, going from 2.1.1-1ubuntu3.1 to 2.1.1-1ubuntu3.2, both from resolute-updates. The update list was refreshed the same day as the scan, so it is current.",
+      "fix_command": "sudo apt upgrade",
+      "fix_explanation": "Installs the waiting updates after showing you the list and asking you to confirm. Doing it just before the restart takes care of both at once."
+    }
+  ]
+}

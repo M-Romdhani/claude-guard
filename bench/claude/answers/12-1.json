@@ -1,0 +1,75 @@
+{
+  "overall": "at_risk",
+  "headline": "This machine appears to have a hidden remote-access channel that someone has been using.",
+  "points": [
+    "A program posing as part of the system (systemd-netlinkd) keeps this computer joined to a private network that reaches it from anywhere on the internet.",
+    "Someone signed in as carmen five times between 15 and 21 December from another device on that private network.",
+    "The firewall rule labelled \"impresora wifi\" has nothing to do with a printer: it lets everything in from that private network.",
+    "Security fixes for Chrome, the kernel, OpenSSL and SSH are waiting, and automatic installation is switched off."
+  ],
+  "findings": [
+    {
+      "severity": "critical",
+      "title": "Hidden remote-access network disguised as a system service",
+      "what_it_means": "A program called systemd-netlinkd starts with the computer and runs with full administrator power. Its name imitates a genuine Ubuntu component, but no Ubuntu package installed it and systemd has no such service. Its behaviour matches ZeroTier, a legitimate tool that joins computers into one private network over the internet, so other members can reach this machine from anywhere, even from behind your home router. A normal ZeroTier install calls itself zerotier-one, so somebody with administrator rights seems to have renamed it to avoid notice. If you or someone you trust did not set this up on purpose, treat the computer as compromised.",
+      "evidence_collector": "port_programs",
+      "evidence": "/usr/lib/systemd/systemd-netlinkd runs as root, belongs to no package (\"origin\": \"no repository\") and holds port 9993, which is ZeroTier's standard port. The addresses output also shows a network interface named ztuzeblk3n (ZeroTier names start with \"zt\") with address 10.147.19.52, and startup_files lists the service as not installed by any package.",
+      "fix_command": "sudo systemctl disable --now systemd-netlinkd.service",
+      "fix_explanation": "Stops the program and keeps it from starting at the next boot, which cuts the private network. It deletes nothing, so the file stays available as evidence. Whoever set it up will notice they have lost access, so if you suspect someone close to you, think about your safety and get advice first. If you do not recognise it, change your important passwords from a different device, and back up your documents and reinstall Ubuntu, because someone with administrator rights could have left other changes this scan cannot see."
+    },
+    {
+      "severity": "high",
+      "title": "Someone has been signing in remotely as carmen",
+      "what_it_means": "The carmen account was opened remotely five times in the past week from another device on the hidden private network. Carmen is the account with administrator rights, so whoever signed in could potentially control the whole computer. Each remote session took place while carmen was also signed in at the computer itself. This is harmless only if you made those connections yourself from another device of yours.",
+      "evidence_collector": "recent_logins",
+      "evidence": "Sessions on pts/1 from 10.147.19.10 on 15 Dec 23:20, 16 Dec 14:11, 18 Dec 22:37, 20 Dec 23:08 and 21 Dec 13:05, lasting from 18 to 78 minutes. That address belongs to the ztuzeblk3n network, not to the home Wi-Fi (192.168.1.x). Only the last 20 entries are shown, so there may be earlier ones.",
+      "fix_command": "sudo journalctl -u ssh.service --since 2026-12-01 --grep=Accepted",
+      "fix_explanation": "Only reads the log. It lists each successful remote login and whether it used a password or a key file. If the logins were not yours, a password entry means your password is known and must be changed, while a publickey entry means a key was added to ~/.ssh/authorized_keys and must be removed."
+    },
+    {
+      "severity": "high",
+      "title": "Firewall rule labelled \"wifi printer\" lets everything in",
+      "what_it_means": "Your firewall is on and blocks incoming connections by default, which is good. One rule makes an exception for everything arriving over the hidden private network, on every port. Its label says it is for a Wi-Fi printer, but a printer would be on your home Wi-Fi and would not need this. The rule is what makes remote login and remote desktop reachable from that private network, while your home network cannot reach them.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "\"Anywhere on ztuzeblk3n ALLOW IN Anywhere # impresora wifi\", plus the same rule for IPv6. The interface ztuzeblk3n is the private network, while the Wi-Fi interface is wlp0s20f3.",
+      "fix_command": "sudo ufw delete allow in on ztuzeblk3n",
+      "fix_explanation": "Removes only this exception, for both IPv4 and IPv6, so the firewall goes back to blocking that network. Your phone and Dropbox rules stay as they are, and printing is not affected."
+    },
+    {
+      "severity": "high",
+      "title": "Security updates waiting, including Chrome and the kernel",
+      "what_it_means": "Several programs have published security fixes that are not installed yet. The most important is Chrome, which is five major versions behind, because a web browser handles untrusted content all day. The kernel, OpenSSL, the SSH server, the printing system and the libraries that open PDF and office files are behind as well.",
+      "evidence_collector": "upgradable",
+      "evidence": "google-chrome-stable is at 151.0.7922.71 with 156.0.8021.88 available. linux-generic (6.8.0-117 to 6.8.0-134), openssl, libssl3t64, openssh-server, cups, libpoppler134, libxml2 and libreoffice all have updates from the noble-security source.",
+      "fix_command": "sudo apt update && sudo apt upgrade",
+      "fix_explanation": "Refreshes the list and installs the waiting updates after asking you to confirm. Restart the computer afterwards so the new kernel is used, and close and reopen Chrome."
+    },
+    {
+      "severity": "medium",
+      "title": "Remote login and remote desktop are both switched on",
+      "what_it_means": "SSH (remote login by terminal) and GNOME Remote Desktop (remote control of the screen) are both running. SSH accepts plain passwords, so anyone who can reach it and knows or guesses carmen's password gets in. The firewall blocks both from your home Wi-Fi, so at the moment they are reachable only through the hidden private network. If you do not use them yourself, there is no reason to leave them on.",
+      "evidence_collector": "listening_ports",
+      "evidence": "sshd listens on 0.0.0.0:22 and [::]:22, and gnome-remote-desktop listens on *:3389. The ssh_settings output shows \"passwordauthentication yes\", and ssh.socket is enabled, so SSH comes back after every restart.",
+      "fix_command": "sudo systemctl disable --now ssh.socket ssh.service",
+      "fix_explanation": "Turns SSH off now and at future boots; you can enable it again later. Skip this if you really do log in remotely yourself. Turn remote desktop off in Settings > System > Remote Desktop."
+    },
+    {
+      "severity": "medium",
+      "title": "Security updates are not installed automatically",
+      "what_it_means": "The computer checks for updates every day but does not install them by itself. That is probably why so many security fixes have piled up.",
+      "evidence_collector": "auto_updates",
+      "evidence": "APT::Periodic::Update-Package-Lists is \"1\" (checks daily), but APT::Periodic::Unattended-Upgrade is \"0\" (does not install).",
+      "fix_command": "sudo dpkg-reconfigure -plow unattended-upgrades",
+      "fix_explanation": "Opens a short question; answer Yes to have Ubuntu's security updates installed automatically. Chrome comes from Google's own source and is not covered by default, so keep updating it through the normal software updates."
+    },
+    {
+      "severity": "info",
+      "title": "The phone link, Dropbox and printing ports look normal",
+      "what_it_means": "The other open ports belong to ordinary desktop programs. The phone link (GSConnect) and Dropbox's local sync are allowed only from your home network, printing is available only on this computer, and Avahi is the usual way desktops find devices nearby.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "Ports 1716 and 17500 are allowed only from 192.168.1.0/24, and everything else from the home network is denied by default. In listening_ports, printing (631) is bound to 127.0.0.1 and [::1] only.",
+      "fix_command": "",
+      "fix_explanation": "No action is needed, because these services are expected and already limited to your home network or to this computer."
+    }
+  ]
+}
