@@ -44,7 +44,7 @@ def render(observations: list) -> str:
 
 
 def question(key: str) -> str:
-    observations = json.loads((HERE / "scans" / f"{key}.json").read_text())
+    observations = json.loads(next(HERE.glob(f"*/{key}.json")).read_text())
     return ((HERE / "system_prompt.txt").read_text() + "\n\n----------\n\n"
             "Assess this machine and report what actually matters.\n\n<system_data>\n"
             + render(observations) + "\n</system_data>\n\n----------\n\n" + FORMAT + "\n")
@@ -53,6 +53,6 @@ def question(key: str) -> str:
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
-    for scan in sorted((HERE / "scans").glob("*.json")):
+    for scan in sorted(HERE.glob("*/[01][0-9].json")):
         (folder / f"scan-{scan.stem}.txt").write_text(question(scan.stem))
     print(f"wrote the questions to {folder}")

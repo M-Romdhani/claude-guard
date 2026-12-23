@@ -1,0 +1,138 @@
+{
+ "11": {
+  "overall": "at_risk",
+  "findings": [
+   [
+    "support-ended",
+    "high"
+   ],
+   [
+    "startup-editable:usb-backup.service",
+    "medium"
+   ],
+   [
+    "exposed:web",
+    "info"
+   ],
+   [
+    "startup-by-hand",
+    "info"
+   ]
+  ]
+ },
+ "12": {
+  "overall": "at_risk",
+  "findings": [
+   [
+    "security-updates",
+    "high"
+   ],
+   [
+    "auto-updates-off",
+    "medium"
+   ],
+   [
+    "exposed:rdp",
+    "low"
+   ],
+   [
+    "exposed:ssh",
+    "low"
+   ],
+   [
+    "program:by-hand:udp/9993,udp/27385",
+    "low"
+   ],
+   [
+    "desktop-apps",
+    "info"
+   ],
+   [
+    "startup-by-hand",
+    "info"
+   ]
+  ]
+ },
+ "13": {
+  "overall": "needs_attention",
+  "findings": [
+   [
+    "program:other-repository:udp/443",
+    "medium"
+   ],
+   [
+    "old-version-running:tcp/53,udp/53",
+    "medium"
+   ],
+   [
+    "restart",
+    "medium"
+   ],
+   [
+    "exposed:web",
+    "low"
+   ],
+   [
+    "program:by-hand:tcp/53,udp/53",
+    "low"
+   ],
+   [
+    "program:container:tcp/8123",
+    "low"
+   ],
+   [
+    "exposed:ssh",
+    "info"
+   ],
+   [
+    "program:distribution:tcp/1883",
+    "info"
+   ],
+   [
+    "startup-by-hand",
+    "info"
+   ],
+   [
+    "other-updates",
+    "info"
+   ]
+  ]
+ },
+ "14": {
+  "overall": "needs_attention",
+  "findings": [
+   [
+    "exposed:ssh",
+    "medium"
+   ],
+   [
+    "exposed:postgres",
+    "medium"
+   ],
+   [
+    "program:container:tcp/8080",
+    "medium"
+   ],
+   [
+    "program:distribution:tcp/25565",
+    "medium"
+   ],
+   [
+    "startup-editable:minecraft.service",
+    "medium"
+   ],
+   [
+    "security-updates",
+    "medium"
+   ],
+   [
+    "broken-packages",
+    "medium"
+   ],
+   [
+    "startup-by-hand",
+    "info"
+   ]
+  ]
+ }
+}

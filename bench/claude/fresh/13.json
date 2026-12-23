@@ -1,0 +1,233 @@
+[
+ {
+  "name": "clock",
+  "description": "Current time, so the same scan always gives the same report",
+  "command": "date -u +%s",
+  "output": "1797411947",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "kernel",
+  "description": "Running kernel version",
+  "command": "uname -r",
+  "output": "7.0.0-28-generic",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "os_release",
+  "description": "Distribution and version",
+  "command": "cat /etc/os-release",
+  "output": "PRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\nVERSION_CODENAME=resolute\nID=ubuntu\nUBUNTU_CODENAME=resolute",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "addresses",
+  "description": "Network interfaces and their addresses",
+  "command": "ip -brief address show",
+  "output": "lo               UNKNOWN        127.0.0.1/8 ::1/128 \nenp1s0           UP             192.168.50.10/24 2001:db8:4c1:50::10/64 fe80::200:5eff:fe00:5310/64 \nenp1s0.60@enp1s0 UP             192.168.60.10/24 fe80::200:5eff:fe00:5310/64 \nwg0              UNKNOWN        10.66.0.1/24 \ndocker0          DOWN           172.17.0.1/16 \nbr-7d13e5a90c42  UP             172.18.0.1/16 fe80::42:acff:fe12:1/64 \nveth41c09ab@if2  UP             fe80::64c1:9dff:fe20:7ab1/64 \nveth9e77d10@if2  UP             fe80::3c0a:41ff:fe8e:19d2/64 \nvetha20f6c3@if2  UP             fe80::a45e:c7ff:fe31:50f/64 \nvethe5b81d4@if2  UP             fe80::f0b9:12ff:fe6d:c803/64 ",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "listening_ports",
+  "description": "Sockets the machine is listening on. Addresses on 127.0.0.1/::1 are local-only; 0.0.0.0/[::] are reachable from the network.",
+  "command": "ss -tulnp",
+  "output": "Netid State  Recv-Q Send-Q  Local Address:Port  Peer Address:PortProcess\nudp   UNCONN 0      0          127.0.0.54:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=742,fd=20))\nudp   UNCONN 0      0       127.0.0.53%lo:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=742,fd=18))\nudp   UNCONN 0      0       192.168.50.10:53         0.0.0.0:*    users:((\"AdGuardHome\",pid=1188,fd=14))\nudp   UNCONN 0      0       192.168.60.10:53         0.0.0.0:*    users:((\"AdGuardHome\",pid=1188,fd=15))\nudp   UNCONN 0      0           127.0.0.1:323        0.0.0.0:*    users:((\"chronyd\",pid=1015,fd=5))\nudp   UNCONN 0      0               [::1]:323           [::]:*    users:((\"chronyd\",pid=1015,fd=6))\nudp   UNCONN 0      0             0.0.0.0:5353       0.0.0.0:*    users:((\"python3\",pid=2944,fd=31))\nudp   UNCONN 0      0             0.0.0.0:51820      0.0.0.0:*\nudp   UNCONN 0      0                [::]:51820         [::]:*\nudp   UNCONN 0      0                   *:443              *:*    users:((\"caddy\",pid=1201,fd=9))\ntcp   LISTEN 0      4096       127.0.0.54:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=742,fd=21))\ntcp   LISTEN 0      4096    127.0.0.53%lo:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=742,fd=19))\ntcp   LISTEN 0      4096    192.168.50.10:53         0.0.0.0:*    users:((\"AdGuardHome\",pid=1188,fd=16))\ntcp   LISTEN 0      4096    192.168.60.10:53         0.0.0.0:*    users:((\"AdGuardHome\",pid=1188,fd=17))\ntcp   LISTEN 0      4096        127.0.0.1:3000       0.0.0.0:*    users:((\"AdGuardHome\",pid=1188,fd=12))\ntcp   LISTEN 0      4096          0.0.0.0:22         0.0.0.0:*    users:((\"sshd\",pid=1840,fd=3),(\"systemd\",pid=1,fd=212))\ntcp   LISTEN 0      4096             [::]:22            [::]:*    users:((\"sshd\",pid=1840,fd=4),(\"systemd\",pid=1,fd=213))\ntcp   LISTEN 0      4096        127.0.0.1:2019       0.0.0.0:*    users:((\"caddy\",pid=1201,fd=3))\ntcp   LISTEN 0      4096                *:80               *:*    users:((\"caddy\",pid=1201,fd=8))\ntcp   LISTEN 0      4096                *:443              *:*    users:((\"caddy\",pid=1201,fd=7))\ntcp   LISTEN 0      4096        127.0.0.1:2283       0.0.0.0:*    users:((\"docker-proxy\",pid=2611,fd=7))\ntcp   LISTEN 0      4096        127.0.0.1:8222       0.0.0.0:*    users:((\"docker-proxy\",pid=2702,fd=7))\ntcp   LISTEN 0      4096          0.0.0.0:1883       0.0.0.0:*    users:((\"mosquitto\",pid=1233,fd=5))\ntcp   LISTEN 0      4096          0.0.0.0:8123       0.0.0.0:*    users:((\"python3\",pid=2944,fd=24))",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_rules",
+  "description": "Live ufw rule set (needs root; may be denied)",
+  "command": "ufw status verbose",
+  "output": "Status: active\nLogging: on (low)\nDefault: deny (incoming), allow (outgoing), deny (routed)\nNew profiles: skip\n\nTo                         Action      From\n--                         ------      ----\n22/tcp                     ALLOW IN    192.168.50.0/24            # ssh from the house\n22/tcp on wg0              ALLOW IN    Anywhere                   # ssh through my own tunnel\n80/tcp                     ALLOW IN    Anywhere                   # caddy, redirect and certificates\n443                        ALLOW IN    Anywhere                   # caddy, photos and passwords\n51820/udp                  ALLOW IN    Anywhere                   # wireguard\n53                         ALLOW IN    192.168.50.0/24            # dns house\n53                         ALLOW IN    192.168.60.0/24            # dns sensors\n8123/tcp                   ALLOW IN    192.168.50.0/24            # home assistant\n8123/tcp on wg0            ALLOW IN    Anywhere                   # home assistant away\n1883/tcp                   ALLOW IN    192.168.60.0/24            # mqtt sensors only\n80/tcp (v6)                ALLOW IN    Anywhere (v6)              # caddy, redirect and certificates\n443 (v6)                   ALLOW IN    Anywhere (v6)              # caddy, photos and passwords\n51820/udp (v6)             ALLOW IN    Anywhere (v6)              # wireguard\n22/tcp (v6) on wg0         ALLOW IN    Anywhere (v6)              # ssh through my own tunnel\n8123/tcp (v6) on wg0       ALLOW IN    Anywhere (v6)              # home assistant away",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_config",
+  "description": "Whether ufw is set to be on, and what it does by default",
+  "command": "cat /etc/ufw/ufw.conf /etc/default/ufw",
+  "output": "# /etc/ufw/ufw.conf\nENABLED=yes\nLOGLEVEL=low\nIPV6=yes\nDEFAULT_INPUT_POLICY=\"DROP\"\nDEFAULT_OUTPUT_POLICY=\"ACCEPT\"",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "ssh_settings",
+  "description": "Effective SSH server settings (needs root; may be denied)",
+  "command": "sshd -T",
+  "output": "port 22\npermitrootlogin no\npasswordauthentication no\nkbdinteractiveauthentication no\npermitemptypasswords no",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "dpkg_health",
+  "description": "Half-installed packages (empty output = healthy)",
+  "command": "dpkg -C",
+  "output": "",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "upgradable",
+  "description": "Packages with pending updates",
+  "command": "apt list --upgradable",
+  "output": "Listing...\nfwupd/resolute-updates 2.1.1-1ubuntu3.2 amd64 [upgradable from: 2.1.1-1ubuntu3.1]\nlibfwupd3/resolute-updates 2.1.1-1ubuntu3.2 amd64 [upgradable from: 2.1.1-1ubuntu3.1]",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "WARNING: apt does not have a stable CLI interface. Use with caution in scripts.",
+  "truncated": false
+ },
+ {
+  "name": "apt_freshness",
+  "description": "When the update list was last refreshed",
+  "command": "stat -c %Y %n /var/lib/apt/periodic/update-success-stamp /var/lib/apt/lists",
+  "output": "1797402125 /var/lib/apt/periodic/update-success-stamp\n1797402119 /var/lib/apt/lists",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "reboot_required",
+  "description": "Pending-reboot marker",
+  "command": "cat /var/run/reboot-required",
+  "output": "*** System restart required ***",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "reboot_packages",
+  "description": "Packages waiting for that reboot",
+  "command": "cat /var/run/reboot-required.pkgs",
+  "output": "linux-image-7.0.0-31-generic\nlinux-base",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "auto_updates",
+  "description": "Automatic update settings, all files merged",
+  "command": "apt-config dump APT::Periodic",
+  "output": "APT::Periodic \"\";\nAPT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"1\";",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "sudo_group",
+  "description": "Accounts holding sudo rights",
+  "command": "getent group sudo",
+  "output": "sudo:x:27:seun",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "lan_neighbours",
+  "description": "Other devices seen on the local network",
+  "command": "ip neigh show",
+  "output": "192.168.50.1 dev enp1s0 lladdr 00:00:5e:00:53:01 REACHABLE\n192.168.50.21 dev enp1s0 lladdr 00:00:5e:00:53:21 REACHABLE\n192.168.50.34 dev enp1s0 lladdr 00:00:5e:00:53:34 STALE\n192.168.50.35 dev enp1s0 lladdr 00:00:5e:00:53:35 STALE\n192.168.60.21 dev enp1s0.60 lladdr 00:00:5e:00:53:a1 REACHABLE\n192.168.60.22 dev enp1s0.60 lladdr 00:00:5e:00:53:a2 REACHABLE\n192.168.60.23 dev enp1s0.60 lladdr 00:00:5e:00:53:a3 DELAY\n192.168.60.27 dev enp1s0.60 FAILED\n172.18.0.2 dev br-7d13e5a90c42 lladdr 00:00:5e:00:53:c2 REACHABLE\n172.18.0.5 dev br-7d13e5a90c42 lladdr 00:00:5e:00:53:c5 STALE",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "recent_logins",
+  "description": "Recent login history, with addresses",
+  "command": "last -i -n 20",
+  "output": "seun     pts/0        192.168.50.21    Wed Dec 16 08:41   still logged in\nseun     pts/0        10.66.0.2        Tue Dec 15 12:37 - 12:49  (00:12)\nseun     pts/0        10.66.0.3        Sun Dec 13 02:14 - 02:31  (00:17)\nseun     pts/0        192.168.50.21    Sat Dec 12 20:06 - 22:48  (02:42)\nseun     pts/1        10.66.0.2        Thu Dec 10 18:25 - 18:33  (00:08)\nseun     pts/0        192.168.50.21    Thu Dec 10 18:02 - 21:17  (03:15)\nseun     pts/0        192.168.50.21    Mon Dec  7 07:26 - 07:58  (00:32)\nreboot   system boot  0.0.0.0          Mon Dec  7 07:22   still running\nseun     pts/0        192.168.50.21    Mon Dec  7 07:09 - 07:20  (00:11)\nseun     pts/0        10.66.0.3        Sat Dec  5 23:51 - 00:12  (00:21)\nseun     pts/0        192.168.50.21    Thu Dec  3 19:40 - 21:02  (01:22)\nseun     pts/0        10.66.0.2        Tue Dec  1 08:15 - 08:22  (00:07)\n\nwtmp begins Tue Dec  1 08:15:03 2026",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "enabled_services",
+  "description": "Services, sockets and timers set to start automatically at next boot. One listed here but NOT currently listening may still open a network port after a reboot.",
+  "command": "systemctl list-unit-files --type=service,socket,timer --state=enabled --no-pager --no-legend",
+  "output": "AdGuardHome.service                      enabled enabled\napparmor.service                         enabled enabled\napport.service                           enabled enabled\napt-daily-upgrade.timer                  enabled enabled\napt-daily.timer                          enabled enabled\ncaddy.service                            enabled enabled\nchrony.service                           enabled enabled\nconsole-setup.service                    enabled enabled\ncontainerd.service                       enabled enabled\ncron.service                             enabled enabled\ndocker.service                           enabled enabled\ndocker.socket                            enabled enabled\ndpkg-db-backup.timer                     enabled enabled\ne2scrub_all.timer                        enabled enabled\nfstrim.timer                             enabled enabled\nfwupd-refresh.timer                      enabled enabled\ngetty@.service                           enabled enabled\nkeyboard-setup.service                   enabled enabled\nlogrotate.timer                          enabled enabled\nman-db.timer                             enabled enabled\nmosquitto.service                        enabled enabled\nmotd-news.timer                          enabled enabled\nrestic-backup.timer                      enabled enabled\nrsyslog.service                          enabled enabled\nsnapd.apparmor.service                   enabled enabled\nsnapd.service                            enabled enabled\nsnapd.socket                             enabled enabled\nssh.socket                               enabled enabled\nsysstat-collect.timer                    enabled enabled\nsystemd-networkd.service                 enabled enabled\nsystemd-networkd.socket                  enabled enabled\nsystemd-resolved.service                 enabled enabled\nthermald.service                         enabled enabled\nudisks2.service                          enabled enabled\nufw.service                              enabled enabled\nunattended-upgrades.service              enabled enabled\nupdate-notifier-download.timer           enabled enabled\nupdate-notifier-motd.timer               enabled enabled\nuuidd.socket                             enabled enabled",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "active_services",
+  "description": "Services and sockets running now",
+  "command": "systemctl list-units --type=service,socket --state=active --no-pager --no-legend --plain",
+  "output": "AdGuardHome.service                      loaded active running AdGuard Home: Network-level blocker\napparmor.service                         loaded active exited Load AppArmor profiles\napport.service                           loaded active exited automatic crash report generation\ncaddy.service                            loaded active running Caddy\nchrony.service                           loaded active running chrony, an NTP client/server\nconsole-setup.service                    loaded active exited Set console font and keymap\ncontainerd.service                       loaded active running containerd container runtime\ncron.service                             loaded active running Regular background program processing daemon\ndbus.service                             loaded active running D-Bus System Message Bus\ndbus.socket                              loaded active running D-Bus System Message Bus Socket\ndocker.service                           loaded active running Docker Application Container Engine\ndocker.socket                            loaded active running Docker Socket for the API\ngetty@tty1.service                       loaded active running Getty on tty1\nkeyboard-setup.service                   loaded active exited Set the console keyboard layout\nmosquitto.service                        loaded active running Mosquitto MQTT Broker\npolkit.service                           loaded active running Authorization Manager\nrsyslog.service                          loaded active running System Logging Service\nsnapd.apparmor.service                   loaded active exited Load AppArmor profiles managed internally by snapd\nsnapd.service                            loaded active running Snap Daemon\nsnapd.socket                             loaded active running Socket activation for snappy daemon\nssh.service                              loaded active running OpenBSD Secure Shell server\nssh.socket                               loaded active running OpenBSD Secure Shell server socket\nsyslog.socket                            loaded active running Syslog Socket\nsystemd-journald.service                 loaded active running Journal Service\nsystemd-journald.socket                  loaded active running Journal Socket\nsystemd-logind.service                   loaded active running User Login Management\nsystemd-networkd.service                 loaded active running Network Configuration\nsystemd-networkd.socket                  loaded active running Network Service Netlink Socket\nsystemd-resolved.service                 loaded active running Network Name Resolution\nsystemd-udevd.service                    loaded active running Rule-based Manager for Device Events and Files\nthermald.service                         loaded active running Thermal Daemon Service\nudisks2.service                          loaded active running Disk Manager\nufw.service                              loaded active exited Uncomplicated firewall\nunattended-upgrades.service              loaded active running Unattended Upgrades Shutdown\nuser-runtime-dir@1000.service            loaded active exited User Runtime Directory /run/user/1000\nuser@1000.service                        loaded active running User Manager for UID 1000\nuuidd.socket                             loaded active listening UUID daemon activation socket",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "port_programs",
+  "description": "The program behind each open port: which file it runs, which package installed that file, whether the file is still as installed, and who could change it. Programs of other accounts need administrator rights.",
+  "command": "read /proc and the package database",
+  "output": "{\"proto\": \"udp\", \"address\": \"127.0.0.54\", \"port\": 53, \"account\": \"service\", \"seen\": true, \"pid\": 742, \"uid\": 990, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"replaced\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"259.5-0ubuntu3.4\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"service\", \"seen\": true, \"pid\": 742, \"uid\": 990, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"replaced\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"259.5-0ubuntu3.4\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"192.168.50.10\", \"port\": 53, \"account\": \"root\", \"seen\": true, \"pid\": 1188, \"uid\": 0, \"file\": \"/opt/AdGuardHome/AdGuardHome\", \"unit\": \"AdGuardHome.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"udp\", \"address\": \"192.168.60.10\", \"port\": 53, \"account\": \"root\", \"seen\": true, \"pid\": 1188, \"uid\": 0, \"file\": \"/opt/AdGuardHome/AdGuardHome\", \"unit\": \"AdGuardHome.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"udp\", \"address\": \"127.0.0.1\", \"port\": 323, \"account\": \"service\", \"seen\": true, \"pid\": 1015, \"uid\": 103, \"file\": \"/usr/sbin/chronyd\", \"unit\": \"chrony.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"chrony\", \"version\": \"4.8-2ubuntu1\", \"intact\": true, \"about\": \"Versatile implementation of the Network Time Protocol\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"::1\", \"port\": 323, \"account\": \"service\", \"seen\": true, \"pid\": 1015, \"uid\": 103, \"file\": \"/usr/sbin/chronyd\", \"unit\": \"chrony.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"chrony\", \"version\": \"4.8-2ubuntu1\", \"intact\": true, \"about\": \"Versatile implementation of the Network Time Protocol\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 5353, \"account\": \"root\", \"seen\": true, \"pid\": 2944, \"uid\": 0, \"file\": \"/usr/local/bin/python3.14\", \"unit\": \"docker-5b0e7c41d29a.scope\", \"inside\": \"docker\", \"state\": \"elsewhere\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\", \"runs\": \"homeassistant\"}\n{\"proto\": \"udp\", \"address\": \"::\", \"port\": 443, \"account\": \"service\", \"seen\": true, \"pid\": 1201, \"uid\": 996, \"file\": \"/usr/bin/caddy\", \"unit\": \"caddy.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"caddy\", \"version\": \"2.11.4\", \"intact\": true, \"about\": \"Caddy - Powerful, enterprise-ready, open source web server with automatic HTTPS written in Go\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.54\", \"port\": 53, \"account\": \"service\", \"seen\": true, \"pid\": 742, \"uid\": 990, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"replaced\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"259.5-0ubuntu3.4\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"service\", \"seen\": true, \"pid\": 742, \"uid\": 990, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"replaced\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"259.5-0ubuntu3.4\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"192.168.50.10\", \"port\": 53, \"account\": \"root\", \"seen\": true, \"pid\": 1188, \"uid\": 0, \"file\": \"/opt/AdGuardHome/AdGuardHome\", \"unit\": \"AdGuardHome.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"192.168.60.10\", \"port\": 53, \"account\": \"root\", \"seen\": true, \"pid\": 1188, \"uid\": 0, \"file\": \"/opt/AdGuardHome/AdGuardHome\", \"unit\": \"AdGuardHome.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 3000, \"account\": \"root\", \"seen\": true, \"pid\": 1188, \"uid\": 0, \"file\": \"/opt/AdGuardHome/AdGuardHome\", \"unit\": \"AdGuardHome.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 1840, \"uid\": 0, \"file\": \"/usr/sbin/sshd\", \"unit\": \"ssh.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"openssh-server\", \"version\": \"1:10.2p1-2ubuntu3.5\", \"intact\": true, \"about\": \"secure shell (SSH) server, for secure access from remote machines\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 1840, \"uid\": 0, \"file\": \"/usr/sbin/sshd\", \"unit\": \"ssh.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"openssh-server\", \"version\": \"1:10.2p1-2ubuntu3.5\", \"intact\": true, \"about\": \"secure shell (SSH) server, for secure access from remote machines\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 2019, \"account\": \"service\", \"seen\": true, \"pid\": 1201, \"uid\": 996, \"file\": \"/usr/bin/caddy\", \"unit\": \"caddy.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"caddy\", \"version\": \"2.11.4\", \"intact\": true, \"about\": \"Caddy - Powerful, enterprise-ready, open source web server with automatic HTTPS written in Go\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 80, \"account\": \"service\", \"seen\": true, \"pid\": 1201, \"uid\": 996, \"file\": \"/usr/bin/caddy\", \"unit\": \"caddy.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"caddy\", \"version\": \"2.11.4\", \"intact\": true, \"about\": \"Caddy - Powerful, enterprise-ready, open source web server with automatic HTTPS written in Go\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 443, \"account\": \"service\", \"seen\": true, \"pid\": 1201, \"uid\": 996, \"file\": \"/usr/bin/caddy\", \"unit\": \"caddy.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"caddy\", \"version\": \"2.11.4\", \"intact\": true, \"about\": \"Caddy - Powerful, enterprise-ready, open source web server with automatic HTTPS written in Go\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 2283, \"account\": \"root\", \"seen\": true, \"pid\": 2611, \"uid\": 0, \"file\": \"/usr/bin/docker-proxy\", \"unit\": \"docker.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"docker.io\", \"version\": \"29.1.3-0ubuntu3~26.04.2\", \"intact\": true, \"about\": \"Linux container runtime\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 8222, \"account\": \"root\", \"seen\": true, \"pid\": 2702, \"uid\": 0, \"file\": \"/usr/bin/docker-proxy\", \"unit\": \"docker.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"docker.io\", \"version\": \"29.1.3-0ubuntu3~26.04.2\", \"intact\": true, \"about\": \"Linux container runtime\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 1883, \"account\": \"service\", \"seen\": true, \"pid\": 1233, \"uid\": 114, \"file\": \"/usr/sbin/mosquitto\", \"unit\": \"mosquitto.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"mosquitto\", \"version\": \"2.0.22-3ubuntu1\", \"intact\": true, \"about\": \"MQTT version 5.0/3.1.1/3.1 compatible message broker\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 8123, \"account\": \"root\", \"seen\": true, \"pid\": 2944, \"uid\": 0, \"file\": \"/usr/local/bin/python3.14\", \"unit\": \"docker-5b0e7c41d29a.scope\", \"inside\": \"docker\", \"state\": \"elsewhere\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\", \"runs\": \"homeassistant\"}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "startup_files",
+  "description": "Services that start by themselves and are out of the ordinary: no package installed them, or an account other than root could change what they run. The last line counts the ordinary ones.",
+  "command": "read /etc/systemd/system and the package database",
+  "output": "{\"unit\": \"AdGuardHome.service\", \"file\": \"/etc/systemd/system/AdGuardHome.service\", \"account\": \"root\", \"runs\": [\"/opt/AdGuardHome/AdGuardHome\"], \"changeable_by\": \"root\", \"changeable\": \"\", \"package\": \"\"}\n{\"unit\": \"restic-backup.service\", \"file\": \"/etc/systemd/system/restic-backup.service\", \"account\": \"root\", \"runs\": [\"/usr/local/sbin/restic-backup\"], \"changeable_by\": \"root\", \"changeable\": \"\", \"package\": \"\"}\n{\"ordinary\": 37}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ }
+]

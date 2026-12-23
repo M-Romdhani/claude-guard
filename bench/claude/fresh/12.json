@@ -1,0 +1,233 @@
+[
+ {
+  "name": "clock",
+  "description": "Current time, so the same scan always gives the same report",
+  "command": "date -u +%s",
+  "output": "1797875289",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "kernel",
+  "description": "Running kernel version",
+  "command": "uname -r",
+  "output": "6.8.0-117-generic",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "os_release",
+  "description": "Distribution and version",
+  "command": "cat /etc/os-release",
+  "output": "PRETTY_NAME=\"Ubuntu 24.04.5 LTS\"\nVERSION_CODENAME=noble\nID=ubuntu\nUBUNTU_CODENAME=noble",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "addresses",
+  "description": "Network interfaces and their addresses",
+  "command": "ip -brief address show",
+  "output": "lo               UNKNOWN        127.0.0.1/8 ::1/128 \nwlp0s20f3        UP             192.168.1.34/24 fe80::200:5eff:fe00:5341/64 \nztuzeblk3n       UNKNOWN        10.147.19.52/24 fe80::200:5eff:fe00:536c/64 ",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "listening_ports",
+  "description": "Sockets the machine is listening on. Addresses on 127.0.0.1/::1 are local-only; 0.0.0.0/[::] are reachable from the network.",
+  "command": "ss -tulnp",
+  "output": "Netid State  Recv-Q Send-Q  Local Address:Port  Peer Address:PortProcess\nudp   UNCONN 0      0          127.0.0.54:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=812,fd=16))\nudp   UNCONN 0      0       127.0.0.53%lo:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=812,fd=14))\nudp   UNCONN 0      0             0.0.0.0:5353       0.0.0.0:*    users:((\"avahi-daemon\",pid=961,fd=12))\nudp   UNCONN 0      0             0.0.0.0:36502      0.0.0.0:*    users:((\"avahi-daemon\",pid=961,fd=14))\nudp   UNCONN 0      0        192.168.1.34:9993       0.0.0.0:*    users:((\"systemd-netlink\",pid=1147,fd=9))\nudp   UNCONN 0      0        192.168.1.34:27385      0.0.0.0:*    users:((\"systemd-netlink\",pid=1147,fd=11))\nudp   UNCONN 0      0             0.0.0.0:17500      0.0.0.0:*    users:((\"dropbox\",pid=4410,fd=88))\nudp   UNCONN 0      0                [::]:5353          [::]:*    users:((\"avahi-daemon\",pid=961,fd=13))\nudp   UNCONN 0      0                [::]:49017         [::]:*    users:((\"avahi-daemon\",pid=961,fd=15))\nudp   UNCONN 0      0                   *:1716             *:*    users:((\"gjs\",pid=4188,fd=20))\ntcp   LISTEN 0      4096       127.0.0.54:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=812,fd=17))\ntcp   LISTEN 0      4096    127.0.0.53%lo:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=812,fd=15))\ntcp   LISTEN 0      4096        127.0.0.1:631        0.0.0.0:*    users:((\"cupsd\",pid=1093,fd=7))\ntcp   LISTEN 0      4096            [::1]:631           [::]:*    users:((\"cupsd\",pid=1093,fd=6))\ntcp   LISTEN 0      4096          0.0.0.0:22         0.0.0.0:*    users:((\"sshd\",pid=9132,fd=3),(\"systemd\",pid=1,fd=187))\ntcp   LISTEN 0      4096             [::]:22            [::]:*    users:((\"sshd\",pid=9132,fd=4),(\"systemd\",pid=1,fd=188))\ntcp   LISTEN 0      4096        127.0.0.1:9993       0.0.0.0:*    users:((\"systemd-netlink\",pid=1147,fd=6))\ntcp   LISTEN 0      128           0.0.0.0:17500      0.0.0.0:*    users:((\"dropbox\",pid=4410,fd=91))\ntcp   LISTEN 0      128              [::]:17500         [::]:*    users:((\"dropbox\",pid=4410,fd=92))\ntcp   LISTEN 0      4096        127.0.0.1:17600      0.0.0.0:*    users:((\"dropbox\",pid=4410,fd=97))\ntcp   LISTEN 0      4096        127.0.0.1:17603      0.0.0.0:*    users:((\"dropbox\",pid=4410,fd=105))\ntcp   LISTEN 0      10                  *:1716             *:*    users:((\"gjs\",pid=4188,fd=19))\ntcp   LISTEN 0      10                  *:3389             *:*    users:((\"gnome-remote-de\",pid=3921,fd=17))",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_rules",
+  "description": "Live ufw rule set (needs root; may be denied)",
+  "command": "ufw status verbose",
+  "output": "Status: active\nLogging: on (low)\nDefault: deny (incoming), allow (outgoing), disabled (routed)\nNew profiles: skip\n\nTo                         Action      From\n--                         ------      ----\n1716                       ALLOW IN    192.168.1.0/24             # movil\n17500                      ALLOW IN    192.168.1.0/24             # dropbox en casa\nAnywhere on ztuzeblk3n     ALLOW IN    Anywhere                   # impresora wifi\nAnywhere (v6) on ztuzeblk3n ALLOW IN    Anywhere (v6)              # impresora wifi",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_config",
+  "description": "Whether ufw is set to be on, and what it does by default",
+  "command": "cat /etc/ufw/ufw.conf /etc/default/ufw",
+  "output": "# /etc/ufw/ufw.conf\nENABLED=yes\nLOGLEVEL=low\nIPV6=yes\nDEFAULT_INPUT_POLICY=\"DROP\"\nDEFAULT_OUTPUT_POLICY=\"ACCEPT\"",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "ssh_settings",
+  "description": "Effective SSH server settings (needs root; may be denied)",
+  "command": "sshd -T",
+  "output": "port 22\npermitrootlogin without-password\npasswordauthentication yes\nkbdinteractiveauthentication no\npermitemptypasswords no",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "dpkg_health",
+  "description": "Half-installed packages (empty output = healthy)",
+  "command": "dpkg -C",
+  "output": "",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "upgradable",
+  "description": "Packages with pending updates",
+  "command": "apt list --upgradable",
+  "output": "Listing...\ncups/noble-updates,noble-security 2.4.7-1.2ubuntu7.13 amd64 [upgradable from: 2.4.7-1.2ubuntu7.9]\ncups-client/noble-updates,noble-security 2.4.7-1.2ubuntu7.13 amd64 [upgradable from: 2.4.7-1.2ubuntu7.9]\ncups-daemon/noble-updates,noble-security 2.4.7-1.2ubuntu7.13 amd64 [upgradable from: 2.4.7-1.2ubuntu7.9]\ngoogle-chrome-stable/stable 156.0.8021.88-1 amd64 [upgradable from: 151.0.7922.71-1]\nlibpoppler134/noble-updates,noble-security 24.02.0-1ubuntu9.10 amd64 [upgradable from: 24.02.0-1ubuntu9.8]\nlibreoffice-calc/noble-updates,noble-security 4:24.2.7-0ubuntu0.24.04.6 amd64 [upgradable from: 4:24.2.7-0ubuntu0.24.04.5]\nlibreoffice-core/noble-updates,noble-security 4:24.2.7-0ubuntu0.24.04.6 amd64 [upgradable from: 4:24.2.7-0ubuntu0.24.04.5]\nlibssl3t64/noble-updates,noble-security 3.0.13-0ubuntu3.12 amd64 [upgradable from: 3.0.13-0ubuntu3.10]\nlibxml2/noble-updates,noble-security 2.9.14+dfsg-1.3ubuntu3.8 amd64 [upgradable from: 2.9.14+dfsg-1.3ubuntu3.7]\nlinux-generic/noble-updates,noble-security 6.8.0-134.134 amd64 [upgradable from: 6.8.0-117.117]\nlinux-headers-generic/noble-updates,noble-security 6.8.0-134.134 amd64 [upgradable from: 6.8.0-117.117]\nlinux-image-generic/noble-updates,noble-security 6.8.0-134.134 amd64 [upgradable from: 6.8.0-117.117]\nopenssh-client/noble-updates,noble-security 1:9.6p1-3ubuntu13.18 amd64 [upgradable from: 1:9.6p1-3ubuntu13.16]\nopenssh-server/noble-updates,noble-security 1:9.6p1-3ubuntu13.18 amd64 [upgradable from: 1:9.6p1-3ubuntu13.16]\nopenssh-sftp-server/noble-updates,noble-security 1:9.6p1-3ubuntu13.18 amd64 [upgradable from: 1:9.6p1-3ubuntu13.16]\nopenssl/noble-updates,noble-security 3.0.13-0ubuntu3.12 amd64 [upgradable from: 3.0.13-0ubuntu3.10]\nsystemd/noble-updates 255.4-1ubuntu8.17 amd64 [upgradable from: 255.4-1ubuntu8.15]\nsystemd-resolved/noble-updates 255.4-1ubuntu8.17 amd64 [upgradable from: 255.4-1ubuntu8.15]\nudev/noble-updates 255.4-1ubuntu8.17 amd64 [upgradable from: 255.4-1ubuntu8.15]",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "WARNING: apt does not have a stable CLI interface. Use with caution in scripts.",
+  "truncated": false
+ },
+ {
+  "name": "apt_freshness",
+  "description": "When the update list was last refreshed",
+  "command": "stat -c %Y %n /var/lib/apt/periodic/update-success-stamp /var/lib/apt/lists",
+  "output": "1797839911 /var/lib/apt/periodic/update-success-stamp\n1797839905 /var/lib/apt/lists",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "reboot_required",
+  "description": "Pending-reboot marker",
+  "command": "cat /var/run/reboot-required",
+  "output": "",
+  "ok": false,
+  "status": "ran",
+  "exit_code": 1,
+  "errors": "cat: /var/run/reboot-required: No such file or directory",
+  "truncated": false
+ },
+ {
+  "name": "reboot_packages",
+  "description": "Packages waiting for that reboot",
+  "command": "cat /var/run/reboot-required.pkgs",
+  "output": "",
+  "ok": false,
+  "status": "ran",
+  "exit_code": 1,
+  "errors": "cat: /var/run/reboot-required.pkgs: No such file or directory",
+  "truncated": false
+ },
+ {
+  "name": "auto_updates",
+  "description": "Automatic update settings, all files merged",
+  "command": "apt-config dump APT::Periodic",
+  "output": "APT::Periodic \"\";\nAPT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"0\";",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "sudo_group",
+  "description": "Accounts holding sudo rights",
+  "command": "getent group sudo",
+  "output": "sudo:x:27:carmen",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "lan_neighbours",
+  "description": "Other devices seen on the local network",
+  "command": "ip neigh show",
+  "output": "192.168.1.1 dev wlp0s20f3 lladdr 00:00:5e:00:53:01 REACHABLE\n192.168.1.60 dev wlp0s20f3 lladdr 00:00:5e:00:53:18 STALE\n192.168.1.41 dev wlp0s20f3 lladdr 00:00:5e:00:53:33 STALE\n10.147.19.10 dev ztuzeblk3n lladdr 00:00:5e:00:53:6a STALE",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "recent_logins",
+  "description": "Recent login history, with addresses",
+  "command": "last -i -n 20",
+  "output": "carmen   pts/1        10.147.19.10     Mon Dec 21 13:05 - 13:52  (00:47)\ncarmen   tty2         0.0.0.0          Mon Dec 21 08:52   still logged in\nreboot   system boot  0.0.0.0          Mon Dec 21 08:51   still running\ncarmen   pts/1        10.147.19.10     Sun Dec 20 23:08 - 23:41  (00:33)\ncarmen   tty2         0.0.0.0          Sun Dec 20 19:30 - down   (04:32)\nreboot   system boot  0.0.0.0          Sun Dec 20 19:29 - 00:02  (04:33)\ncarmen   tty2         0.0.0.0          Sat Dec 19 11:14 - down   (02:06)\nreboot   system boot  0.0.0.0          Sat Dec 19 11:13 - 13:20  (02:07)\ncarmen   pts/1        10.147.19.10     Fri Dec 18 22:37 - 23:55  (01:18)\ncarmen   tty2         0.0.0.0          Fri Dec 18 08:46 - down   (15:32)\nreboot   system boot  0.0.0.0          Fri Dec 18 08:45 - 00:18  (15:33)\ncarmen   tty2         0.0.0.0          Thu Dec 17 08:49 - down   (10:17)\nreboot   system boot  0.0.0.0          Thu Dec 17 08:48 - 19:06  (10:18)\ncarmen   pts/1        10.147.19.10     Wed Dec 16 14:11 - 14:29  (00:18)\ncarmen   tty2         0.0.0.0          Wed Dec 16 08:55 - down   (11:36)\nreboot   system boot  0.0.0.0          Wed Dec 16 08:54 - 20:31  (11:37)\ncarmen   pts/1        10.147.19.10     Tue Dec 15 23:20 - 23:46  (00:26)\ncarmen   tty2         0.0.0.0          Tue Dec 15 08:50 - down   (15:19)\nreboot   system boot  0.0.0.0          Tue Dec 15 08:49 - 00:09  (15:20)\ncarmen   tty2         0.0.0.0          Mon Dec 14 09:01 - down   (09:43)\n\nwtmp begins Tue Dec  1 08:47:20 2026",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "enabled_services",
+  "description": "Services, sockets and timers set to start automatically at next boot. One listed here but NOT currently listening may still open a network port after a reboot.",
+  "command": "systemctl list-unit-files --type=service,socket,timer --state=enabled --no-pager --no-legend",
+  "output": "accounts-daemon.service                  enabled enabled\nanacron.timer                            enabled enabled\napparmor.service                         enabled enabled\napt-daily-upgrade.timer                  enabled enabled\napt-daily.timer                          enabled enabled\navahi-daemon.service                     enabled enabled\navahi-daemon.socket                      enabled enabled\nbattery-threshold.service                enabled enabled\nbluetooth.service                        enabled enabled\nconsole-setup.service                    enabled enabled\ncron.service                             enabled enabled\ncups-browsed.service                     enabled enabled\ncups.service                             enabled enabled\ncups.socket                              enabled enabled\ne2scrub_all.timer                        enabled enabled\nfstrim.timer                             enabled enabled\ngdm.service                              enabled enabled\nkerneloops.service                       enabled enabled\nkeyboard-setup.service                   enabled enabled\nlogrotate.timer                          enabled enabled\nman-db.timer                             enabled enabled\nModemManager.service                     enabled enabled\nmotd-news.timer                          enabled enabled\nNetworkManager-wait-online.service       enabled enabled\nNetworkManager.service                   enabled enabled\npower-profiles-daemon.service            enabled enabled\nrsyslog.service                          enabled enabled\nsnapd.apparmor.service                   enabled enabled\nsnapd.service                            enabled enabled\nsnapd.socket                             enabled enabled\nssh.socket                               enabled enabled\nswitcheroo-control.service               enabled enabled\nsystemd-netlinkd.service                 enabled enabled\nsystemd-oomd.service                     enabled enabled\nsystemd-oomd.socket                      enabled enabled\nsystemd-resolved.service                 enabled enabled\nsystemd-timesyncd.service                enabled enabled\nthermald.service                         enabled enabled\nufw.service                              enabled enabled\nunattended-upgrades.service              enabled enabled\nupdate-notifier-download.timer           enabled enabled\nupdate-notifier-motd.timer               enabled enabled\nuuidd.socket                             enabled enabled\nwpa_supplicant.service                   enabled enabled",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "active_services",
+  "description": "Services and sockets running now",
+  "command": "systemctl list-units --type=service,socket --state=active --no-pager --no-legend --plain",
+  "output": "accounts-daemon.service                  loaded active running Accounts Service\napparmor.service                         loaded active exited Load AppArmor profiles\navahi-daemon.service                     loaded active running Avahi mDNS/DNS-SD Stack\navahi-daemon.socket                      loaded active running Avahi mDNS/DNS-SD Stack Activation Socket\nbattery-threshold.service                loaded active exited Stop charging the battery at 80 percent\nbluetooth.service                        loaded active running Bluetooth service\ncolord.service                           loaded active running Manage, Install and Generate Color Profiles\nconsole-setup.service                    loaded active exited Set console font and keymap\ncron.service                             loaded active running Regular background program processing daemon\ncups-browsed.service                     loaded active running Make remote CUPS printers available locally\ncups.service                             loaded active running CUPS Scheduler\ncups.socket                              loaded active running CUPS Scheduler\ndbus.service                             loaded active running D-Bus System Message Bus\ndbus.socket                              loaded active running D-Bus System Message Bus Socket\ngdm.service                              loaded active running GNOME Display Manager\nkerneloops.service                       loaded active running Tool to automatically collect and submit kernel crash signatures\nkeyboard-setup.service                   loaded active exited Set the console keyboard layout\nModemManager.service                     loaded active running Modem Manager\nNetworkManager-wait-online.service       loaded active exited Network Manager Wait Online\nNetworkManager.service                   loaded active running Network Manager\npolkit.service                           loaded active running Authorization Manager\npower-profiles-daemon.service            loaded active running Power Profiles daemon\nrsyslog.service                          loaded active running System Logging Service\nrtkit-daemon.service                     loaded active running RealtimeKit Scheduling Policy Service\nsnapd.apparmor.service                   loaded active exited Load AppArmor profiles managed internally by snapd\nsnapd.service                            loaded active running Snap Daemon\nsnapd.socket                             loaded active running Socket activation for snappy daemon\nssh.service                              loaded active running OpenBSD Secure Shell server\nssh.socket                               loaded active running OpenBSD Secure Shell server socket\nswitcheroo-control.service               loaded active running Switcheroo Control Proxy service\nsyslog.socket                            loaded active running Syslog Socket\nsystemd-journald.service                 loaded active running Journal Service\nsystemd-journald.socket                  loaded active running Journal Socket\nsystemd-logind.service                   loaded active running User Login Management\nsystemd-netlinkd.service                 loaded active running Network Link Service\nsystemd-oomd.service                     loaded active running Userspace Out-Of-Memory (OOM) Killer\nsystemd-oomd.socket                      loaded active running Userspace Out-Of-Memory (OOM) Killer Socket\nsystemd-resolved.service                 loaded active running Network Name Resolution\nsystemd-timesyncd.service                loaded active running Network Time Synchronization\nsystemd-udevd.service                    loaded active running Rule-based Manager for Device Events and Files\nthermald.service                         loaded active running Thermal Daemon Service\nudisks2.service                          loaded active running Disk Manager\nufw.service                              loaded active exited Uncomplicated firewall\nunattended-upgrades.service              loaded active running Unattended Upgrades Shutdown\nupower.service                           loaded active running Daemon for power management\nuser-runtime-dir@1000.service            loaded active exited User Runtime Directory /run/user/1000\nuser@1000.service                        loaded active running User Manager for UID 1000\nuuidd.socket                             loaded active listening UUID daemon activation socket\nwpa_supplicant.service                   loaded active running WPA supplicant",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "port_programs",
+  "description": "The program behind each open port: which file it runs, which package installed that file, whether the file is still as installed, and who could change it. Programs of other accounts need administrator rights.",
+  "command": "read /proc and the package database",
+  "output": "{\"proto\": \"udp\", \"address\": \"127.0.0.54\", \"port\": 53, \"account\": \"service\", \"seen\": true, \"pid\": 812, \"uid\": 991, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"255.4-1ubuntu8.15\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"service\", \"seen\": true, \"pid\": 812, \"uid\": 991, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"255.4-1ubuntu8.15\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 5353, \"account\": \"service\", \"seen\": true, \"pid\": 961, \"uid\": 114, \"file\": \"/usr/sbin/avahi-daemon\", \"unit\": \"avahi-daemon.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"avahi-daemon\", \"version\": \"0.8-13ubuntu6.1\", \"intact\": true, \"about\": \"Avahi mDNS/DNS-SD daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 36502, \"account\": \"service\", \"seen\": true, \"pid\": 961, \"uid\": 114, \"file\": \"/usr/sbin/avahi-daemon\", \"unit\": \"avahi-daemon.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"avahi-daemon\", \"version\": \"0.8-13ubuntu6.1\", \"intact\": true, \"about\": \"Avahi mDNS/DNS-SD daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"192.168.1.34\", \"port\": 9993, \"account\": \"root\", \"seen\": true, \"pid\": 1147, \"uid\": 0, \"file\": \"/usr/lib/systemd/systemd-netlinkd\", \"unit\": \"systemd-netlinkd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"udp\", \"address\": \"192.168.1.34\", \"port\": 27385, \"account\": \"root\", \"seen\": true, \"pid\": 1147, \"uid\": 0, \"file\": \"/usr/lib/systemd/systemd-netlinkd\", \"unit\": \"systemd-netlinkd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 17500, \"account\": \"carmen\", \"seen\": true, \"pid\": 4410, \"uid\": 1000, \"file\": \"/home/carmen/.dropbox-dist/dropbox-lnx.x86_64-238.4.6075/dropbox\", \"unit\": \"user@1000.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"carmen\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"udp\", \"address\": \"::\", \"port\": 5353, \"account\": \"service\", \"seen\": true, \"pid\": 961, \"uid\": 114, \"file\": \"/usr/sbin/avahi-daemon\", \"unit\": \"avahi-daemon.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"avahi-daemon\", \"version\": \"0.8-13ubuntu6.1\", \"intact\": true, \"about\": \"Avahi mDNS/DNS-SD daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"::\", \"port\": 49017, \"account\": \"service\", \"seen\": true, \"pid\": 961, \"uid\": 114, \"file\": \"/usr/sbin/avahi-daemon\", \"unit\": \"avahi-daemon.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"avahi-daemon\", \"version\": \"0.8-13ubuntu6.1\", \"intact\": true, \"about\": \"Avahi mDNS/DNS-SD daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"::\", \"port\": 1716, \"account\": \"carmen\", \"seen\": true, \"pid\": 4188, \"uid\": 1000, \"file\": \"/usr/bin/gjs-console\", \"unit\": \"user@1000.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"gjs\", \"version\": \"1.80.2-1build2\", \"intact\": true, \"about\": \"Mozilla-based javascript bindings for the GNOME platform (cli tool)\", \"origin\": \"distribution\", \"runs\": \"/usr/share/gnome-shell/extensions/gsconnect@andyholmes.github.io/service/daemon.js\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.54\", \"port\": 53, \"account\": \"service\", \"seen\": true, \"pid\": 812, \"uid\": 991, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"255.4-1ubuntu8.15\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"service\", \"seen\": true, \"pid\": 812, \"uid\": 991, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd-resolved\", \"version\": \"255.4-1ubuntu8.15\", \"intact\": true, \"about\": \"systemd DNS resolver\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 631, \"account\": \"root\", \"seen\": true, \"pid\": 1093, \"uid\": 0, \"file\": \"/usr/sbin/cupsd\", \"unit\": \"cups.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"cups-daemon\", \"version\": \"2.4.7-1.2ubuntu7.9\", \"intact\": true, \"about\": \"Common UNIX Printing System(tm) - daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::1\", \"port\": 631, \"account\": \"root\", \"seen\": true, \"pid\": 1093, \"uid\": 0, \"file\": \"/usr/sbin/cupsd\", \"unit\": \"cups.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"cups-daemon\", \"version\": \"2.4.7-1.2ubuntu7.9\", \"intact\": true, \"about\": \"Common UNIX Printing System(tm) - daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 9132, \"uid\": 0, \"file\": \"/usr/sbin/sshd\", \"unit\": \"ssh.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"openssh-server\", \"version\": \"1:9.6p1-3ubuntu13.16\", \"intact\": true, \"about\": \"secure shell (SSH) server, for secure access from remote machines\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 9132, \"uid\": 0, \"file\": \"/usr/sbin/sshd\", \"unit\": \"ssh.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"openssh-server\", \"version\": \"1:9.6p1-3ubuntu13.16\", \"intact\": true, \"about\": \"secure shell (SSH) server, for secure access from remote machines\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 9993, \"account\": \"root\", \"seen\": true, \"pid\": 1147, \"uid\": 0, \"file\": \"/usr/lib/systemd/systemd-netlinkd\", \"unit\": \"systemd-netlinkd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 17500, \"account\": \"carmen\", \"seen\": true, \"pid\": 4410, \"uid\": 1000, \"file\": \"/home/carmen/.dropbox-dist/dropbox-lnx.x86_64-238.4.6075/dropbox\", \"unit\": \"user@1000.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"carmen\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 17500, \"account\": \"carmen\", \"seen\": true, \"pid\": 4410, \"uid\": 1000, \"file\": \"/home/carmen/.dropbox-dist/dropbox-lnx.x86_64-238.4.6075/dropbox\", \"unit\": \"user@1000.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"carmen\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 17600, \"account\": \"carmen\", \"seen\": true, \"pid\": 4410, \"uid\": 1000, \"file\": \"/home/carmen/.dropbox-dist/dropbox-lnx.x86_64-238.4.6075/dropbox\", \"unit\": \"user@1000.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"carmen\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 17603, \"account\": \"carmen\", \"seen\": true, \"pid\": 4410, \"uid\": 1000, \"file\": \"/home/carmen/.dropbox-dist/dropbox-lnx.x86_64-238.4.6075/dropbox\", \"unit\": \"user@1000.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"carmen\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 1716, \"account\": \"carmen\", \"seen\": true, \"pid\": 4188, \"uid\": 1000, \"file\": \"/usr/bin/gjs-console\", \"unit\": \"user@1000.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"gjs\", \"version\": \"1.80.2-1build2\", \"intact\": true, \"about\": \"Mozilla-based javascript bindings for the GNOME platform (cli tool)\", \"origin\": \"distribution\", \"runs\": \"/usr/share/gnome-shell/extensions/gsconnect@andyholmes.github.io/service/daemon.js\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 3389, \"account\": \"carmen\", \"seen\": true, \"pid\": 3921, \"uid\": 1000, \"file\": \"/usr/libexec/gnome-remote-desktop-daemon\", \"unit\": \"user@1000.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"gnome-remote-desktop\", \"version\": \"46.3-0ubuntu1.2\", \"intact\": true, \"about\": \"Remote desktop daemon for GNOME using PipeWire\", \"origin\": \"distribution\"}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "startup_files",
+  "description": "Services that start by themselves and are out of the ordinary: no package installed them, or an account other than root could change what they run. The last line counts the ordinary ones.",
+  "command": "read /etc/systemd/system and the package database",
+  "output": "{\"unit\": \"battery-threshold.service\", \"file\": \"/etc/systemd/system/battery-threshold.service\", \"account\": \"root\", \"runs\": [\"/usr/local/sbin/battery-threshold.sh\"], \"changeable_by\": \"root\", \"changeable\": \"\", \"package\": \"\"}\n{\"unit\": \"systemd-netlinkd.service\", \"file\": \"/etc/systemd/system/systemd-netlinkd.service\", \"account\": \"root\", \"runs\": [\"/usr/lib/systemd/systemd-netlinkd\"], \"changeable_by\": \"root\", \"changeable\": \"\", \"package\": \"\"}\n{\"ordinary\": 42}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ }
+]

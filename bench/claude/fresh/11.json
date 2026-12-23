@@ -1,0 +1,233 @@
+[
+ {
+  "name": "clock",
+  "description": "Current time, so the same scan always gives the same report",
+  "command": "date -u +%s",
+  "output": "1794925236",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "kernel",
+  "description": "Running kernel version",
+  "command": "uname -r",
+  "output": "5.15.0-139-generic",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "os_release",
+  "description": "Distribution and version",
+  "command": "cat /etc/os-release",
+  "output": "PRETTY_NAME=\"Ubuntu 20.04.6 LTS\"\nVERSION_CODENAME=focal\nID=ubuntu\nUBUNTU_CODENAME=focal",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "addresses",
+  "description": "Network interfaces and their addresses",
+  "command": "ip -brief address show",
+  "output": "lo               UNKNOWN        127.0.0.1/8 ::1/128 \nenp3s0           UP             192.168.2.24/24 fe80::200:5eff:fe00:5324/64 ",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "listening_ports",
+  "description": "Sockets the machine is listening on. Addresses on 127.0.0.1/::1 are local-only; 0.0.0.0/[::] are reachable from the network.",
+  "command": "ss -tulnp",
+  "output": "Netid State  Recv-Q Send-Q  Local Address:Port  Peer Address:PortProcess\nudp   UNCONN 0      0       127.0.0.53%lo:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=641,fd=12))\nudp   UNCONN 0      0             0.0.0.0:5353       0.0.0.0:*    users:((\"avahi-daemon\",pid=702,fd=12))\nudp   UNCONN 0      0             0.0.0.0:41873      0.0.0.0:*    users:((\"avahi-daemon\",pid=702,fd=14))\nudp   UNCONN 0      0                [::]:5353          [::]:*    users:((\"avahi-daemon\",pid=702,fd=13))\nudp   UNCONN 0      0                [::]:58214         [::]:*    users:((\"avahi-daemon\",pid=702,fd=15))\ntcp   LISTEN 0      4096    127.0.0.53%lo:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=641,fd=13))\ntcp   LISTEN 0      4096        127.0.0.1:631        0.0.0.0:*    users:((\"cupsd\",pid=698,fd=7))\ntcp   LISTEN 0      4096            [::1]:631           [::]:*    users:((\"cupsd\",pid=698,fd=6))\ntcp   LISTEN 0      151         127.0.0.1:3306       0.0.0.0:*    users:((\"mysqld\",pid=934,fd=25))\ntcp   LISTEN 0      70          127.0.0.1:33060      0.0.0.0:*    users:((\"mysqld\",pid=934,fd=22))\ntcp   LISTEN 0      511                 *:80               *:*    users:((\"apache2\",pid=1021,fd=4),(\"apache2\",pid=1020,fd=4),(\"apache2\",pid=1019,fd=4),(\"apache2\",pid=1018,fd=4),(\"apache2\",pid=1017,fd=4),(\"apache2\",pid=1002,fd=4))",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_rules",
+  "description": "Live ufw rule set (needs root; may be denied)",
+  "command": "ufw status verbose",
+  "output": "Status: active\nLogging: on (low)\nDefault: deny (incoming), allow (outgoing), disabled (routed)\nNew profiles: skip\n\nTo                         Action      From\n--                         ------      ----\n80/tcp                     ALLOW IN    192.168.2.0/24             # stamboom, alleen thuis",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_config",
+  "description": "Whether ufw is set to be on, and what it does by default",
+  "command": "cat /etc/ufw/ufw.conf /etc/default/ufw",
+  "output": "# /etc/ufw/ufw.conf\nENABLED=yes\nLOGLEVEL=low\nIPV6=no\nDEFAULT_INPUT_POLICY=\"DROP\"\nDEFAULT_OUTPUT_POLICY=\"ACCEPT\"",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "ssh_settings",
+  "description": "Effective SSH server settings (needs root; may be denied)",
+  "command": "sshd -T",
+  "output": "",
+  "ok": false,
+  "status": "missing",
+  "exit_code": null,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "dpkg_health",
+  "description": "Half-installed packages (empty output = healthy)",
+  "command": "dpkg -C",
+  "output": "",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "upgradable",
+  "description": "Packages with pending updates",
+  "command": "apt list --upgradable",
+  "output": "Listing...",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "WARNING: apt does not have a stable CLI interface. Use with caution in scripts.",
+  "truncated": false
+ },
+ {
+  "name": "apt_freshness",
+  "description": "When the update list was last refreshed",
+  "command": "stat -c %Y %n /var/lib/apt/periodic/update-success-stamp /var/lib/apt/lists",
+  "output": "1794902772 /var/lib/apt/periodic/update-success-stamp\n1794902766 /var/lib/apt/lists",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "reboot_required",
+  "description": "Pending-reboot marker",
+  "command": "cat /var/run/reboot-required",
+  "output": "",
+  "ok": false,
+  "status": "ran",
+  "exit_code": 1,
+  "errors": "cat: /var/run/reboot-required: No such file or directory",
+  "truncated": false
+ },
+ {
+  "name": "reboot_packages",
+  "description": "Packages waiting for that reboot",
+  "command": "cat /var/run/reboot-required.pkgs",
+  "output": "",
+  "ok": false,
+  "status": "ran",
+  "exit_code": 1,
+  "errors": "cat: /var/run/reboot-required.pkgs: No such file or directory",
+  "truncated": false
+ },
+ {
+  "name": "auto_updates",
+  "description": "Automatic update settings, all files merged",
+  "command": "apt-config dump APT::Periodic",
+  "output": "APT::Periodic \"\";\nAPT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"1\";",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "sudo_group",
+  "description": "Accounts holding sudo rights",
+  "command": "getent group sudo",
+  "output": "sudo:x:27:tineke",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "lan_neighbours",
+  "description": "Other devices seen on the local network",
+  "command": "ip neigh show",
+  "output": "192.168.2.254 dev enp3s0 lladdr 00:00:5e:00:53:01 REACHABLE\n192.168.2.11 dev enp3s0 lladdr 00:00:5e:00:53:1b STALE\n192.168.2.30 dev enp3s0 lladdr 00:00:5e:00:53:2e STALE",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "recent_logins",
+  "description": "Recent login history, with addresses",
+  "command": "last -i -n 20",
+  "output": "tineke   :0           0.0.0.0          Tue Nov 17 08:58   still logged in\nreboot   system boot  0.0.0.0          Tue Nov 17 08:57   still running\ntineke   :0           0.0.0.0          Mon Nov 16 09:13 - down   (12:50)\nreboot   system boot  0.0.0.0          Mon Nov 16 09:12 - 22:03  (12:51)\ntineke   :0           0.0.0.0          Sun Nov 15 10:32 - down   (11:08)\nreboot   system boot  0.0.0.0          Sun Nov 15 10:31 - 21:40  (11:09)\ntineke   :0           0.0.0.0          Sat Nov 14 09:21 - down   (12:54)\nreboot   system boot  0.0.0.0          Sat Nov 14 09:20 - 22:15  (12:55)\ntineke   :0           0.0.0.0          Fri Nov 13 09:49 - crash  (23:31)\nreboot   system boot  0.0.0.0          Fri Nov 13 09:48 - 09:20  (23:32)\ntineke   :0           0.0.0.0          Thu Nov 12 09:06 - down   (12:46)\nreboot   system boot  0.0.0.0          Thu Nov 12 09:05 - 21:52  (12:47)\ntineke   :0           0.0.0.0          Wed Nov 11 13:27 - down   (09:03)\nreboot   system boot  0.0.0.0          Wed Nov 11 13:26 - 22:30  (09:04)\ntineke   :0           0.0.0.0          Tue Nov 10 09:03 - down   (12:15)\nreboot   system boot  0.0.0.0          Tue Nov 10 09:02 - 21:18  (12:16)\ntineke   :0           0.0.0.0          Mon Nov  9 09:34 - down   (13:07)\nreboot   system boot  0.0.0.0          Mon Nov  9 09:33 - 22:41  (13:08)\ntineke   :0           0.0.0.0          Sun Nov  8 11:05 - down   (09:52)\nreboot   system boot  0.0.0.0          Sun Nov  8 11:04 - 20:57  (09:53)\n\nwtmp begins Sun Nov  1 10:17:43 2026",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "enabled_services",
+  "description": "Services, sockets and timers set to start automatically at next boot. One listed here but NOT currently listening may still open a network port after a reboot.",
+  "command": "systemctl list-unit-files --type=service,socket,timer --state=enabled --no-pager --no-legend",
+  "output": "accounts-daemon.service                  enabled enabled\nanacron.timer                            enabled enabled\napache2.service                          enabled enabled\napparmor.service                         enabled enabled\napt-daily-upgrade.timer                  enabled enabled\napt-daily.timer                          enabled enabled\navahi-daemon.service                     enabled enabled\navahi-daemon.socket                      enabled enabled\nbluetooth.service                        enabled enabled\nconsole-setup.service                    enabled enabled\ncron.service                             enabled enabled\ncups-browsed.service                     enabled enabled\ncups.service                             enabled enabled\ncups.socket                              enabled enabled\ne2scrub_all.timer                        enabled enabled\nfstrim.timer                             enabled enabled\ngdm.service                              enabled enabled\nkerneloops.service                       enabled enabled\nkeyboard-setup.service                   enabled enabled\nlogrotate.timer                          enabled enabled\nman-db.timer                             enabled enabled\nModemManager.service                     enabled enabled\nmotd-news.timer                          enabled enabled\nmysql.service                            enabled enabled\nnetworkd-dispatcher.service              enabled enabled\nNetworkManager-wait-online.service       enabled enabled\nNetworkManager.service                   enabled enabled\nphpsessionclean.timer                    enabled enabled\nrsyslog.service                          enabled enabled\nsnapd.apparmor.service                   enabled enabled\nsnapd.service                            enabled enabled\nsnapd.socket                             enabled enabled\nswitcheroo-control.service               enabled enabled\nsystemd-resolved.service                 enabled enabled\nsystemd-timesyncd.service                enabled enabled\nufw.service                              enabled enabled\nunattended-upgrades.service              enabled enabled\nupdate-notifier-download.timer           enabled enabled\nupdate-notifier-motd.timer               enabled enabled\nusb-backup.service                       enabled enabled\nuuidd.socket                             enabled enabled\nwhoopsie.service                         enabled enabled\nwpa_supplicant.service                   enabled enabled",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "active_services",
+  "description": "Services and sockets running now",
+  "command": "systemctl list-units --type=service,socket --state=active --no-pager --no-legend --plain",
+  "output": "accounts-daemon.service                  loaded active running Accounts Service\nacpid.socket                             loaded active running ACPI Events Check\napache2.service                          loaded active running The Apache HTTP Server\napparmor.service                         loaded active exited Load AppArmor profiles\navahi-daemon.service                     loaded active running Avahi mDNS/DNS-SD Stack\navahi-daemon.socket                      loaded active running Avahi mDNS/DNS-SD Stack Activation Socket\nbluetooth.service                        loaded active running Bluetooth service\ncolord.service                           loaded active running Manage, Install and Generate Color Profiles\nconsole-setup.service                    loaded active exited Set console font and keymap\ncron.service                             loaded active running Regular background program processing daemon\ncups-browsed.service                     loaded active running Make remote CUPS printers available locally\ncups.service                             loaded active running CUPS Scheduler\ncups.socket                              loaded active running CUPS Scheduler\ndbus.service                             loaded active running D-Bus System Message Bus\ndbus.socket                              loaded active running D-Bus System Message Bus Socket\ngdm.service                              loaded active running GNOME Display Manager\nkerneloops.service                       loaded active running Tool to automatically collect and submit kernel crash signatures\nkeyboard-setup.service                   loaded active exited Set the console keyboard layout\nModemManager.service                     loaded active running Modem Manager\nmysql.service                            loaded active running MySQL Community Server\nnetworkd-dispatcher.service              loaded active running Dispatcher daemon for systemd-networkd\nNetworkManager-wait-online.service       loaded active exited Network Manager Wait Online\nNetworkManager.service                   loaded active running Network Manager\npolkit.service                           loaded active running Authorization Manager\nrsyslog.service                          loaded active running System Logging Service\nrtkit-daemon.service                     loaded active running RealtimeKit Scheduling Policy Service\nsnapd.apparmor.service                   loaded active exited Load AppArmor profiles managed internally by snapd\nsnapd.service                            loaded active running Snap Daemon\nsnapd.socket                             loaded active running Socket activation for snappy daemon\nswitcheroo-control.service               loaded active running Switcheroo Control Proxy service\nsyslog.socket                            loaded active running Syslog Socket\nsystemd-journald.service                 loaded active running Journal Service\nsystemd-journald.socket                  loaded active running Journal Socket\nsystemd-logind.service                   loaded active running User Login Management\nsystemd-resolved.service                 loaded active running Network Name Resolution\nsystemd-timesyncd.service                loaded active running Network Time Synchronization\nsystemd-udevd.service                    loaded active running Rule-based Manager for Device Events and Files\nudisks2.service                          loaded active running Disk Manager\nufw.service                              loaded active exited Uncomplicated firewall\nunattended-upgrades.service              loaded active running Unattended Upgrades Shutdown\nupower.service                           loaded active running Daemon for power management\nusb-backup.service                       loaded active running Backup naar de USB-schijf\nuser-runtime-dir@1000.service            loaded active exited User Runtime Directory /run/user/1000\nuser@1000.service                        loaded active running User Manager for UID 1000\nuuidd.socket                             loaded active listening UUID daemon activation socket\nwhoopsie.service                         loaded active running crash report submission daemon\nwpa_supplicant.service                   loaded active running WPA supplicant",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "port_programs",
+  "description": "The program behind each open port: which file it runs, which package installed that file, whether the file is still as installed, and who could change it. Programs of other accounts need administrator rights.",
+  "command": "read /proc and the package database",
+  "output": "{\"proto\": \"udp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"service\", \"seen\": true, \"pid\": 641, \"uid\": 101, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd\", \"version\": \"245.4-4ubuntu3.24\", \"intact\": true, \"about\": \"system and service manager\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 5353, \"account\": \"service\", \"seen\": true, \"pid\": 702, \"uid\": 115, \"file\": \"/usr/sbin/avahi-daemon\", \"unit\": \"avahi-daemon.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"avahi-daemon\", \"version\": \"0.7-4ubuntu7.3\", \"intact\": true, \"about\": \"Avahi mDNS/DNS-SD daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 41873, \"account\": \"service\", \"seen\": true, \"pid\": 702, \"uid\": 115, \"file\": \"/usr/sbin/avahi-daemon\", \"unit\": \"avahi-daemon.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"avahi-daemon\", \"version\": \"0.7-4ubuntu7.3\", \"intact\": true, \"about\": \"Avahi mDNS/DNS-SD daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"::\", \"port\": 5353, \"account\": \"service\", \"seen\": true, \"pid\": 702, \"uid\": 115, \"file\": \"/usr/sbin/avahi-daemon\", \"unit\": \"avahi-daemon.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"avahi-daemon\", \"version\": \"0.7-4ubuntu7.3\", \"intact\": true, \"about\": \"Avahi mDNS/DNS-SD daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"::\", \"port\": 58214, \"account\": \"service\", \"seen\": true, \"pid\": 702, \"uid\": 115, \"file\": \"/usr/sbin/avahi-daemon\", \"unit\": \"avahi-daemon.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"avahi-daemon\", \"version\": \"0.7-4ubuntu7.3\", \"intact\": true, \"about\": \"Avahi mDNS/DNS-SD daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"service\", \"seen\": true, \"pid\": 641, \"uid\": 101, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd\", \"version\": \"245.4-4ubuntu3.24\", \"intact\": true, \"about\": \"system and service manager\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 631, \"account\": \"root\", \"seen\": true, \"pid\": 698, \"uid\": 0, \"file\": \"/usr/sbin/cupsd\", \"unit\": \"cups.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"cups-daemon\", \"version\": \"2.3.1-9ubuntu1.9\", \"intact\": true, \"about\": \"Common UNIX Printing System(tm) - daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::1\", \"port\": 631, \"account\": \"root\", \"seen\": true, \"pid\": 698, \"uid\": 0, \"file\": \"/usr/sbin/cupsd\", \"unit\": \"cups.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"cups-daemon\", \"version\": \"2.3.1-9ubuntu1.9\", \"intact\": true, \"about\": \"Common UNIX Printing System(tm) - daemon\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 3306, \"account\": \"service\", \"seen\": true, \"pid\": 934, \"uid\": 124, \"file\": \"/usr/sbin/mysqld\", \"unit\": \"mysql.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"mysql-server-core-8.0\", \"version\": \"8.0.42-0ubuntu0.20.04.1\", \"intact\": true, \"about\": \"MySQL database server binaries\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 33060, \"account\": \"service\", \"seen\": true, \"pid\": 934, \"uid\": 124, \"file\": \"/usr/sbin/mysqld\", \"unit\": \"mysql.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"mysql-server-core-8.0\", \"version\": \"8.0.42-0ubuntu0.20.04.1\", \"intact\": true, \"about\": \"MySQL database server binaries\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 80, \"account\": \"root\", \"seen\": true, \"pid\": 1002, \"uid\": 0, \"file\": \"/usr/sbin/apache2\", \"unit\": \"apache2.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"apache2-bin\", \"version\": \"2.4.41-4ubuntu3.23\", \"intact\": true, \"about\": \"Apache HTTP Server (modules and other binary files)\", \"origin\": \"distribution\"}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "startup_files",
+  "description": "Services that start by themselves and are out of the ordinary: no package installed them, or an account other than root could change what they run. The last line counts the ordinary ones.",
+  "command": "read /etc/systemd/system and the package database",
+  "output": "{\"unit\": \"usb-backup.service\", \"file\": \"/etc/systemd/system/usb-backup.service\", \"account\": \"root\", \"runs\": [\"/home/tineke/bin/usb-backup.sh\"], \"changeable_by\": \"tineke\", \"changeable\": \"/home/tineke/bin/usb-backup.sh\", \"package\": \"\"}\n{\"ordinary\": 42}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ }
+]
