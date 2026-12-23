@@ -1,0 +1,93 @@
+{
+  "overall": "at_risk",
+  "headline": "This machine is too open to its local network and needs fixing now.",
+  "points": [
+    "The firewall is off, so every service listening on the network can be reached by any device on it.",
+    "Remote login (SSH) is reachable from your network and accepts the all-powerful root account with just a password.",
+    "Firefox is running with full administrator rights from a file that the ordinary account med can change.",
+    "Automatic updates are switched on and checked recently, with a kernel security update and a Chrome update still to install."
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "title": "Remote login allows root with only a password",
+      "what_it_means": "SSH lets someone log in to this computer from another device. Yours is reachable from your local network and accepts root, the account that can do anything, with a password alone. Any infected or untrusted device on the same network could keep guessing that password, and a correct guess gives full control of the machine.",
+      "evidence_collector": "ssh_settings",
+      "evidence": "The settings show 'permitrootlogin yes' and 'passwordauthentication yes'. The listening_ports output shows sshd on 192.168.1.10:2222, a real network address. The settings name port 22 rather than 2222, and ssh.service starts at boot, so SSH may open on port 22 after a restart or reboot.",
+      "fix_command": "echo 'PermitRootLogin no' | sudo tee /etc/ssh/sshd_config.d/00-no-root-login.conf && sudo sshd -t && sudo systemctl reload ssh",
+      "fix_explanation": "Adds a small settings file that refuses root logins over SSH, checks that the settings are valid, then applies them. Logging in as root at the machine itself still works. SSH may move to port 22 when it reloads. The login history shows no remote logins, so if you never use SSH you can turn it off instead with: sudo systemctl disable --now ssh"
+    },
+    {
+      "severity": "high",
+      "title": "The firewall is off",
+      "what_it_means": "A firewall decides which connections from other devices are let in. Yours is off, so nothing stands between your network and the SSH, MySQL, PostgreSQL and port 3000 services on this machine. Your home router normally keeps the wider internet out, but it does not protect you from other devices on the same network or on public Wi-Fi.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "The output is 'Status: inactive'. The firewall_config output also shows ENABLED=no, so it will stay off after a reboot even though ufw.service is listed as enabled.",
+      "fix_command": "sudo ufw enable",
+      "fix_explanation": "Turns the firewall on now and at every boot. Your existing default is to block incoming connections and allow outgoing ones, so normal browsing keeps working. If you do log in over SSH from another device, first run: sudo ufw allow from 192.168.1.0/24 to any port 2222 proto tcp"
+    },
+    {
+      "severity": "high",
+      "title": "Firefox runs as root from a file a normal user can change",
+      "what_it_means": "A web browser should never run with administrator rights, because a malicious page that breaks into it would then control the whole computer. The program file can also be changed by the ordinary account med, so any bad software running as med could swap it and gain full control the next time it starts. The file still matches its package, so there is no sign that this has happened.",
+      "evidence_collector": "port_programs",
+      "evidence": "The entry for UDP port 41641 shows /usr/bin/firefox running as account root (uid 0) under firefox.service, with 'changeable_by' set to 'med' and 'intact' true.",
+      "fix_command": "sudo chown root:root /usr/bin/firefox && sudo chmod 755 /usr/bin/firefox",
+      "fix_explanation": "Makes the program file belong to root so that ordinary accounts can run it but not change it. It does not stop Firefox running as root. Check what set that up with 'systemctl cat firefox.service', and if you did not create that service on purpose, turn it off and open Firefox from your normal desktop account."
+    },
+    {
+      "severity": "medium",
+      "title": "Kernel security update and Chrome update are waiting",
+      "what_it_means": "The kernel is the core of the system, and its update includes security fixes. Chrome handles untrusted web pages all day, so running an old version is a real risk. Automatic updates are on and should bring in the kernel, but they usually skip software from outside Ubuntu, such as Chrome.",
+      "evidence_collector": "upgradable",
+      "evidence": "Two packages are listed: linux-image-generic, which comes from jammy-security, and google-chrome-stable.",
+      "fix_command": "sudo apt update && sudo apt upgrade",
+      "fix_explanation": "Refreshes the update list and installs both updates after showing you what will change. Restart the computer afterwards so the new kernel is used, and restart Chrome."
+    },
+    {
+      "severity": "medium",
+      "title": "MySQL database is reachable from the network",
+      "what_it_means": "MySQL is accepting connections from any device on your network. It normally still asks for a password, but a weak password or an unpatched flaw would expose your data. Most desktop users only need the database from the same computer.",
+      "evidence_collector": "listening_ports",
+      "evidence": "mysqld is listening on *:3306, which means every network address this machine has.",
+      "fix_command": "printf '[mysqld]\\nbind-address = 127.0.0.1\\n' | sudo tee /etc/mysql/mysql.conf.d/zz-local-only.cnf && sudo systemctl restart mysql",
+      "fix_explanation": "Tells MySQL to accept connections only from this computer, then restarts it. Your data is not touched. Skip this if another device really needs the database, and allow only that device through the firewall instead."
+    },
+    {
+      "severity": "medium",
+      "title": "PostgreSQL database is reachable from the network",
+      "what_it_means": "PostgreSQL is listening on your home network address, so other devices can try to connect to it. It has its own access rules, which this scan does not show. Keeping it local removes the risk if only programs on this computer use it.",
+      "evidence_collector": "listening_ports",
+      "evidence": "postgres is listening on 192.168.1.10:5432, this machine's Wi-Fi address, rather than on 127.0.0.1.",
+      "fix_command": "sudo -u postgres psql -c \"ALTER SYSTEM SET listen_addresses = 'localhost'\" && sudo systemctl restart postgresql",
+      "fix_explanation": "Sets PostgreSQL to accept connections only from this computer and restarts it. Your data is not touched. Skip this if another device needs the database."
+    },
+    {
+      "severity": "medium",
+      "title": "A web-style service on port 3000 is open to the network",
+      "what_it_means": "A background program called tool3000 accepts connections from any device on your network. Port 3000 is often used by development or dashboard tools that may not ask for a password, and the scan cannot tell whether this one does. It runs under a limited account and its file is unchanged from the package, which reduces the risk.",
+      "evidence_collector": "listening_ports",
+      "evidence": "A program shown as node is listening on 0.0.0.0:3000, meaning all network addresses. The port_programs output identifies it as /usr/bin/tool3000, run by tool3000.service.",
+      "fix_command": "systemctl status tool3000.service",
+      "fix_explanation": "Only shows what the service is and changes nothing, so you can decide whether you need it. Turning on the firewall blocks other devices from reaching it. If you do not recognise or use it, stop it with: sudo systemctl disable --now tool3000.service"
+    },
+    {
+      "severity": "info",
+      "title": "No account is in the sudo group",
+      "what_it_means": "The sudo group lists the accounts allowed to run administrator commands. It is empty here, which is not a weakness, but the fixes in this report that start with sudo may be refused for your account.",
+      "evidence_collector": "sudo_group",
+      "evidence": "The line 'sudo:x:27:' has no names after the last colon.",
+      "fix_command": "",
+      "fix_explanation": "No action is needed for security. If sudo is refused, open a root shell on the machine itself with 'su -' and run the commands there without sudo."
+    },
+    {
+      "severity": "info",
+      "title": "MongoDB, rpcbind and Spotify ports are not a concern",
+      "what_it_means": "MongoDB listens only on the private network used by virtual machines on this computer, and that network is currently down. The rpcbind service accepts connections only from this computer. Spotify's open port is its normal way of finding speakers and other devices at home.",
+      "evidence_collector": "listening_ports",
+      "evidence": "mongod is on 192.168.122.1:27017, the address of the virbr0 virtual machine network. rpcbind is on 127.0.0.1:111. Spotify is on UDP port 57621.",
+      "fix_command": "",
+      "fix_explanation": "No action is needed. If you run virtual machines you do not trust, make sure MongoDB requires a password, because they could reach it."
+    }
+  ]
+}

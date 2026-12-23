@@ -236,6 +236,54 @@ class Network(Base):
         self.assertEqual(found(report)["unknown-programs:tcp/4444"], "medium")
 
 
+class NoticedByClaude(Base):
+    """What Claude caught in the comparison (bench/claude) and the rules did not."""
+
+    def test_a_known_service_that_no_package_installed(self):
+        sshd = Listener("tcp", 2222, "any", "sshd", "ssh", origin="by-hand")
+        report = scan(State(firewall="off", listeners=[sshd]))
+        self.assert_found(report, firewall_off="medium", exposed__ssh="medium",
+                          **{"unpackaged_service__ssh__tcp/2222": "medium"})
+        sshd.origin = "packaged"
+        self.assertNotIn("unpackaged-service:ssh:tcp/2222", found(scan(State(firewall="off", listeners=[sshd]))))
+
+    def test_an_administrator_coming_from_the_internet(self):
+        for who, address, expected in (
+                ("med", "8.8.4.4", {"remote-login-admin": "medium"}), ("root", "8.8.4.4", {"remote-login-admin": "medium"}),
+                ("guest", "8.8.4.4", {"remote-login-public": "low"}), ("med", "192.168.1.7", {}),
+                ("med", "100.64.3.2", {}), ("med", "fe80::1", {}), ("med", "2a00:1450::1", {"remote-login-admin": "medium"})):
+            with self.subTest(who=who, address=address):
+                report = scan(State(), recent_logins=f"{who} pts/1 {address} Mon Dec 21 10:00   still logged in")
+                self.assertEqual((found(report), report.audit["problems"]), (expected, []))
+        text = next(f for f in scan(State(logins=[("med", "8.8.4.4")])).findings if f.id == "remote-login-admin")
+        self.assertIn("still open", text.evidence)
+        ended = scan(State(), recent_logins="med pts/1 8.8.4.4 Mon Dec 21 10:00 - 11:20  (01:20)").findings[0]
+        self.assertNotIn("still open", ended.evidence)
+
+    def test_turning_the_firewall_on_has_to_help(self):
+        # With "accept" as the basic rule, 'ufw enable' alone would change nothing.
+        for default, command in (("deny", "sudo ufw enable"), ("allow", "sudo ufw default deny incoming && sudo ufw enable")):
+            report = scan(State(firewall="off", default=default))
+            self.assertEqual((report.findings[0].fix_command, report.audit["problems"]), (command, []))
+
+    def test_a_block_behind_an_open_door(self):
+        def dead(*rules, **more):
+            report = scan(State(rules=list(rules), **more))
+            self.assertEqual(report.audit["problems"], [])
+            return found(report).get("rule-without-effect")
+        door, lan = Rule("LIMIT", [(5900, 5910)], "tcp", "Anywhere"), "192.168.1.0/24"
+        block = Rule("DENY", [(5900, 5910)], "tcp", "192.168.1.20")
+        self.assertEqual(dead(door, block), "low")
+        self.assertIsNone(dead(block, door))                                               # the right order
+        self.assertIsNone(dead(Rule("ALLOW", [(5900, 5905)], "tcp", "Anywhere"), block))   # still blocks 5906 on
+        self.assertIsNone(dead(Rule("ALLOW", [(5900, 5910)], "udp", "Anywhere"), block))
+        self.assertIsNone(dead(Rule("ALLOW", [(5900, 5910)], "tcp", "10.0.0.0/8"), block))
+        self.assertEqual(dead(Rule("ALLOW", [(5900, 5910)], "tcp", lan), block), "low")
+        self.assertIsNone(dead(Rule("ALLOW", [(5900, 5910)], "tcp", lan), Rule("DENY", [(5900, 5910)], "tcp", "Anywhere")))
+        self.assertEqual(dead(Rule("ALLOW", [], "", lan), Rule("DENY", [(22, 22)], "tcp", lan)), "low")
+        self.assertIsNone(dead(Rule("DENY", [(22, 22)], "tcp", "Anywhere"), Rule("DENY", [(22, 22)], "tcp", lan)))
+
+
 class NextStart(Base):
     def test_enabled_but_not_listening(self):
         report = scan(State(firewall="off", waiting=["smb"]))
@@ -251,11 +299,20 @@ class NextStart(Base):
 
 class Updates(Base):
     def test_no_updates_in_an_old_list_is_not_good_news(self):
-        report = scan(State(list_age=40))
-        self.assert_found(report, update_list_old="medium")
+        report = scan(State(list_age=40, automatic="off"))
+        self.assert_found(report, update_list_old="medium", auto_updates_off="medium")
         report = scan(State(list_age=9))
-        self.assert_found(report, update_list_old="low")
+        self.assert_found(report, auto_updates_stuck="low")
         self.assertEqual(report.overall, "incomplete")
+
+    def test_automatic_updates_that_have_stopped(self):
+        # Seen by Claude and missed by the first version of these rules: the
+        # settings say on, the list is weeks old, and updates are waiting.
+        report = scan(State(list_age=20, updates=[("openssl", "security")]))
+        self.assert_found(report, auto_updates_stuck="medium", security_updates="high")
+        self.assertEqual(state_of(report, "auto-updates"), "problem")
+        report = scan(State(list_age=6.9, updates=[("openssl", "security")]))
+        self.assert_found(report, security_updates="medium")
 
     def test_a_browser_update_counts_as_security(self):
         report = scan(State(updates=[("google-chrome-stable", "browser")]))

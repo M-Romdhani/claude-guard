@@ -1,0 +1,120 @@
+{
+  "overall": "at_risk",
+  "headline": "This machine is at risk and may already have been accessed by someone else.",
+  "points": [
+    "Someone is logged in as med from the public internet address 8.8.4.4, in a session open since Dec 21.",
+    "The remote-login program answering on port 2222 runs as root and does not belong to any installed package.",
+    "The firewall is off while FTP, file sharing, a database and a web service all accept connections from the network.",
+    "Security fixes for the kernel, libc6 and openssl are waiting, and the update list has not refreshed for about 90 days."
+  ],
+  "findings": [
+    {
+      "severity": "critical",
+      "title": "Active login to your account from an internet address",
+      "what_it_means": "Your account med, which has full administrator (sudo) rights, has a remote session open from 8.8.4.4. That is a public internet address, not a device on your home network, and it belongs to Google's public DNS service, which is not somewhere a person normally logs in from. If you do not recognise this session, assume someone else has control of the machine.",
+      "evidence_collector": "recent_logins",
+      "evidence": "The line 'med pts/1 8.8.4.4 Mon Dec 21 10:00 still logged in' shows a remote session from a public address that has not ended. The separate tty2 session is the normal one at the machine itself.",
+      "fix_command": "sudo journalctl _COMM=sshd --since \"2026-12-20\" --no-pager",
+      "fix_explanation": "Shows the remote-login records around that session, including how the person signed in, without changing anything. If it was not you, disconnect the machine from the network first, then change your passwords from a different device and plan to reinstall."
+    },
+    {
+      "severity": "high",
+      "title": "Remote-login server on port 2222 is not from any package",
+      "what_it_means": "The program handling remote logins on port 2222 is a copy at /usr/local/bin/sshd that Ubuntu did not install. It runs with full system rights, gets no automatic security updates, and cannot be checked against a known good version. That is fine if you built it yourself, but a replaced login server is also a common way for an intruder to keep access.",
+      "evidence_collector": "port_programs",
+      "evidence": "The entry for port 2222 shows the file /usr/local/bin/sshd, account root, unit sshd.service and an empty package name, while the other open ports all trace back to a package. Ubuntu's own service is called ssh.service, and its settings name port 22 rather than 2222.",
+      "fix_command": "systemctl cat sshd.service",
+      "fix_explanation": "Prints the service definition that starts this program so you can see whether you recognise it. It changes nothing. If you did not set it up, treat the machine as compromised."
+    },
+    {
+      "severity": "high",
+      "title": "SSH allows root login and passwords",
+      "what_it_means": "SSH is the service for logging in from another computer. Its settings let anyone who can reach it try to guess passwords, including for root, the account that can do everything. Attackers run this kind of guessing automatically. The Ubuntu SSH service is enabled at boot and set to port 22, which is not listening now, so that port may open after the next restart in addition to 2222.",
+      "evidence_collector": "ssh_settings",
+      "evidence": "The output shows 'permitrootlogin yes' and 'passwordauthentication yes', with 'port 22' as the configured port.",
+      "fix_command": "echo 'PermitRootLogin no' | sudo tee /etc/ssh/sshd_config.d/00-no-root-login.conf && sudo sshd -t && sudo systemctl reload ssh",
+      "fix_explanation": "Blocks direct root logins, checks the settings are valid, then reloads Ubuntu's SSH service. The separate program on port 2222 may not read this file. Once key-based login works for you, turn off password login as well."
+    },
+    {
+      "severity": "high",
+      "title": "Firewall is off with many services open",
+      "what_it_means": "Nothing filters incoming connections, so every device that can reach this machine can talk to all of its open services. The firewall's default is already to refuse incoming traffic, but it only applies once the firewall is switched on.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "The output is 'Status: inactive', and the firewall is also set to stay off at boot.",
+      "fix_command": "sudo ufw enable",
+      "fix_explanation": "Turns the firewall on now and at every boot, refusing new incoming connections by default. Run it while sitting at the machine, because it also blocks new SSH, FTP and file-sharing connections until you allow them. Ports published by Docker usually bypass this firewall."
+    },
+    {
+      "severity": "high",
+      "title": "Security updates are waiting for core components",
+      "what_it_means": "Fixes are available for the Linux kernel, the C library that almost every program uses, and openssl, which protects encrypted connections. Until they are installed, publicly known weaknesses may remain usable against this machine. The list is about three months old, so more fixes are probably available than it shows.",
+      "evidence_collector": "upgradable",
+      "evidence": "libc6, linux-image-generic and openssl are listed as upgradable from noble-security. The vim and gimp updates are ordinary ones, not security fixes.",
+      "fix_command": "sudo apt update && sudo apt upgrade",
+      "fix_explanation": "Refreshes the list of available updates and installs them after asking you to confirm. Restart afterwards so the new kernel is used."
+    },
+    {
+      "severity": "medium",
+      "title": "Automatic updates have not worked for about 90 days",
+      "what_it_means": "Automatic updates are switched on, but the machine has not successfully refreshed its update list since late September. It looks protected in the settings while security fixes are not actually arriving.",
+      "evidence_collector": "apt_freshness",
+      "evidence": "The last successful update stamp is 1790224000 and the current time is 1798000000, a gap of 90 days, although the settings ask for a daily refresh.",
+      "fix_command": "systemctl status apt-daily.service apt-daily-upgrade.service apt-daily.timer --no-pager",
+      "fix_explanation": "Shows whether the daily update jobs are running or failing, without changing anything. Check again a day after updating by hand to confirm the automatic refresh has resumed."
+    },
+    {
+      "severity": "medium",
+      "title": "PostgreSQL database accepts network connections",
+      "what_it_means": "Your database is listening on every network connection rather than only for programs on this machine. Other devices can try to log in to it. Most desktop users only need the database locally.",
+      "evidence_collector": "listening_ports",
+      "evidence": "postgres is listening on 0.0.0.0:5432, which means all network interfaces, not just 127.0.0.1.",
+      "fix_command": "sudo -u postgres psql -c \"ALTER SYSTEM SET listen_addresses = 'localhost'\" && sudo systemctl restart postgresql",
+      "fix_explanation": "Makes the database answer only to programs on this machine and restarts it to apply the change. Your data is not touched, but skip this if another device needs the database."
+    },
+    {
+      "severity": "medium",
+      "title": "FTP server is open to the network",
+      "what_it_means": "FTP is an old way of transferring files that normally sends your username and password unencrypted, so others on the same network could read them. SFTP, which comes with SSH, does the same job safely.",
+      "evidence_collector": "listening_ports",
+      "evidence": "vsftpd is listening on [::]:21, meaning all network interfaces, and it is also enabled at boot.",
+      "fix_command": "sudo systemctl disable --now vsftpd.service",
+      "fix_explanation": "Stops the FTP server and keeps it from starting at boot. No files are removed, and you can enable it again later if you need it."
+    },
+    {
+      "severity": "medium",
+      "title": "A Docker container is published on port 111",
+      "what_it_means": "A container on this machine is offering a service to the network on port 111, a port traditionally used by an old network file-sharing helper that should not be exposed. Docker sets up its own network rules, so turning on the ufw firewall will usually not block it.",
+      "evidence_collector": "listening_ports",
+      "evidence": "docker-proxy is listening on [::]:111, which is reachable from the network.",
+      "fix_command": "sudo docker ps --filter publish=111",
+      "fix_explanation": "Shows which container is using the port, without changing anything. If only this machine needs it, recreate the container with the port published as 127.0.0.1:111 instead."
+    },
+    {
+      "severity": "medium",
+      "title": "A restart is needed to finish earlier updates",
+      "what_it_means": "Some updates already installed only take effect after a restart. Until then the machine keeps running the older versions, including any weaknesses the updates fixed.",
+      "evidence_collector": "reboot_required",
+      "evidence": "The marker file says 'System restart required'.",
+      "fix_command": "sudo systemctl reboot",
+      "fix_explanation": "Restarts the machine immediately, so save your work first. Do this after looking into the unknown login and installing the pending updates."
+    },
+    {
+      "severity": "low",
+      "title": "Web service on port 8080 is reachable from the network",
+      "what_it_means": "A program running under your own account accepts connections from other devices. This is often a development server left running, and those are rarely built to be safe on a shared network.",
+      "evidence_collector": "listening_ports",
+      "evidence": "A process called node is listening on *:8080, which means all network interfaces.",
+      "fix_command": "",
+      "fix_explanation": "Close it if you are not using it, or set it to listen on 127.0.0.1 in its own settings. Turning on the firewall also blocks access from other devices."
+    },
+    {
+      "severity": "low",
+      "title": "Windows file sharing is open on your local network",
+      "what_it_means": "Samba lets other devices on your network reach folders you have shared. This is normal if you set it up on purpose, but worth checking that no folder is open to guests.",
+      "evidence_collector": "listening_ports",
+      "evidence": "smbd is listening on 192.168.1.10:445, the machine's home network address.",
+      "fix_command": "testparm -s",
+      "fix_explanation": "Prints your current sharing settings so you can see which folders are shared and whether guests are allowed. It changes nothing."
+    }
+  ]
+}

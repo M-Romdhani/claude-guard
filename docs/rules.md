@@ -86,12 +86,20 @@ The scan follows the port to the process, the file it runs and the package that 
 | Security updates are waiting, and automatic updates are on | medium | Automatic updates normally install these within a day, so this usually clears by itself. It stays above the line because an update that never clears is stuck. | [ubuntu-auto-updates](https://ubuntu.com/server/docs/how-to/software/automatic-updates/) |
 | Ordinary updates are waiting | info | Not labelled as security updates by the repository they come from. | none, own judgement |
 | The update list is out of date | medium | 'No updates' means nothing when the list is old. The limit is CISA's 15 days for critical holes; between 7 and 15 days it is low, because a normal Ubuntu refreshes daily. | [cisa-bod-19-02](https://www.cisa.gov/binding-operational-directive-19-02) |
+| Automatic updates are on but have stopped | medium | The settings promise fixes that are not arriving, which is worse than knowing they are off. Ubuntu refreshes the list every day. Up to 15 days it is low, because a computer that was switched off looks the same. | [ubuntu-auto-updates](https://ubuntu.com/server/docs/how-to/software/automatic-updates/) |
 | Automatic security updates are off | medium | Every future fix now depends on you remembering. Ubuntu has this on by default. | [ubuntu-auto-updates](https://ubuntu.com/server/docs/how-to/software/automatic-updates/) |
 | A restart is needed to finish a security-relevant update | medium | The old kernel or system library keeps running, holes included, until you restart. | [ubuntu-auto-updates](https://ubuntu.com/server/docs/how-to/software/automatic-updates/) |
 | A restart is waiting | low | The updated packages are not the kernel or a core system library. | [ubuntu-auto-updates](https://ubuntu.com/server/docs/how-to/software/automatic-updates/) |
 | This system no longer gets security updates | high | New holes stay open for good. CISA lists unsupported software first among its bad practices. | [cisa-eol](https://www.cisa.gov/stopransomware/bad-practices) |
 | Security updates for this system end soon | low | Nothing is wrong yet; this is time to plan the upgrade. | [distro-info](https://packages.debian.org/sid/distro-info-data) |
 | Some packages are only half installed | medium | A half-installed package can block every later update, security ones included. | none, own judgement |
+| A firewall rule never applies | low | ufw stops at the first rule that fits. Whoever wrote the later one believes something is blocked that is not. | none, own judgement |
+| A network service was not installed by a package | medium | It takes the place of a program your distribution ships and updates, gets no fixes itself, and nothing here can vouch for it. People do build their own; a replaced login server is also a known way to keep a door open. | none, own judgement |
+| A program that takes connections runs from a hiding place | high | No package installed it, and it sits in shared memory or in a hidden folder among temporary files. Ordinary software does not install itself there. | none, own judgement |
+| Something that starts as administrator can be changed by others | medium | Any program running under that account can change what root runs at the next start, and so take over the computer. Someone has to get into the account first, which is why this is not high. | none, own judgement |
+| A start-up service has almost the name of a real one | medium | No package installed it, and its name is a letter or two away from one that belongs to the system. That can be a typing mistake, and it is a common disguise. | none, own judgement |
+| Start-up services that no package installed | info | Installers and people add these all the time. Listed so that one you do not know stands out. | none, own judgement |
+| An administrator account was used from the internet | medium | Usually this is the owner, travelling. If not, someone else controls the computer, so it is worth the minute it takes to check. | none, own judgement |
 | Someone logged in from the internet | low | Usually this is the owner, travelling. The rules cannot tell who it was, only that it came from outside the home network, so they ask you to check. | none, own judgement |
 | More than one account can change the whole system | info | Normal on a shared computer. Listed so that an account you do not know stands out. | none, own judgement |
 | Possible planted text in the scan output | medium | Someone may have put it there to steer an AI tool that reads it. It cannot steer these rules, but it did not get there by accident. | none, own judgement |
@@ -105,12 +113,13 @@ Only when nothing is at medium or above and every check below that could have ra
 |---|---|---|---|
 | Firewall | medium | yes | `firewall_rules`, `firewall_config`, `active_services` |
 | Programs reachable from the network | critical | yes | `listening_ports`, `addresses`, `firewall_rules`, `ssh_settings` |
-| Files behind the open ports | high | yes | `port_programs` |
+| Files behind the open ports | high | in a full scan | `port_programs` |
+| Files behind what starts by itself | medium | yes | `startup_files` |
 | What opens at the next start | high | yes | `enabled_services`, `active_services` |
 | Security updates | high | yes | `upgradable`, `apt_freshness`, `clock` |
 | Automatic updates | medium | yes | `auto_updates`, `enabled_services` |
 | Pending restart | medium | yes | `reboot_required`, `reboot_packages` |
 | System still supported | high | yes | `os_release`, `clock` |
 | Package health | medium | yes | `dpkg_health` |
-| Logins from the internet | low | no | `recent_logins` |
+| Logins from the internet | medium | no: newer systems no longer keep this history | `recent_logins`, `sudo_group` |
 | Administrator accounts | info | no | `sudo_group` |

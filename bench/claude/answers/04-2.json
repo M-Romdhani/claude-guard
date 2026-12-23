@@ -1,0 +1,30 @@
+{
+  "overall": "good",
+  "headline": "This machine is in good shape, with one easy improvement: turning on the firewall.",
+  "points": [
+    "No login or file-sharing service is reachable from your network.",
+    "The ufw firewall is installed but switched off.",
+    "Automatic updates are on, and the update list was refreshed about 12 hours before this scan.",
+    "The only pending update is a routine one for GIMP, not a security fix."
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "title": "The firewall is switched off",
+      "what_it_means": "A firewall blocks other devices on your network from connecting to programs on your computer. Yours is not active, so any program that opens a network port in future would be reachable straight away. The risk today is small, because the only thing open to the network is the normal device-discovery service that finds printers and similar devices. It matters more if you use this machine on public or shared Wi-Fi.",
+      "evidence_collector": "firewall_config",
+      "evidence": "The line ENABLED=no in /etc/ufw/ufw.conf means the firewall is not set to be on. The ufw service shows as enabled and running elsewhere in the scan, but with this setting it applies no rules. The default incoming policy is already DROP, so once turned on it will block unrequested incoming connections.",
+      "fix_command": "sudo ufw enable",
+      "fix_explanation": "Turns the firewall on now and at every boot. Incoming connections you did not ask for are blocked, while browsing, updates and other outgoing traffic keep working. No remote login service is running here, so this will not lock you out. You can undo it with 'sudo ufw disable'."
+    },
+    {
+      "severity": "info",
+      "title": "One routine update is waiting (GIMP)",
+      "what_it_means": "A newer version of the GIMP image editor is available. It comes from Ubuntu's regular updates channel, not the security channel, so it is not urgent.",
+      "evidence_collector": "upgradable",
+      "evidence": "The only package listed is gimp, from noble-updates. Nothing is listed from noble-security.",
+      "fix_command": "sudo apt install --only-upgrade gimp",
+      "fix_explanation": "Updates GIMP to the newer version and does not install it if it is missing. You can also leave this for your next normal system update."
+    }
+  ]
+}

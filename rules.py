@@ -29,6 +29,7 @@ REFRESH_COMMAND = "sudo apt update"
 FIREWALL_COMMAND = "sudo ufw enable"
 FIREWALL_INSTALL_COMMAND = "sudo apt install ufw && sudo ufw enable"
 FIREWALL_DENY_COMMAND = "sudo ufw default deny incoming"
+FIREWALL_DENY_AND_ON_COMMAND = "sudo ufw default deny incoming && sudo ufw enable"
 AUTO_UPDATE_COMMAND = "sudo dpkg-reconfigure --priority=low unattended-upgrades"
 RESTART_COMMAND = "sudo systemctl reboot"
 REPAIR_COMMAND = "sudo dpkg --configure -a"
@@ -238,6 +239,8 @@ class _Run:
                        f"ufw is off, but {_join(fw.others)} is running and its rules were not read.")
         elif not fw.on:
             absent = fw.basis == "absent"
+            # Turning on a firewall whose basic rule is to accept would change nothing.
+            accepts = fw.default == "allow" and not absent
             self.check("firewall", "problem",
                        "No firewall is installed." if absent else "The firewall is off.")
             self.add(_judged(
@@ -247,8 +250,11 @@ class _Run:
                 evidence="The ufw command is not on this system, and no other firewall service is running."
                 if absent else "It says the status is inactive." if fw.basis == "live"
                 else "The settings file says ENABLED=no.",
-                fix_command=FIREWALL_INSTALL_COMMAND if absent else FIREWALL_COMMAND,
-                fix_explanation=("Installs the firewall and turns it on. " if absent else "") + turn_on))
+                fix_command=FIREWALL_INSTALL_COMMAND if absent else FIREWALL_DENY_AND_ON_COMMAND if accepts
+                else FIREWALL_COMMAND,
+                fix_explanation=("Installs the firewall and turns it on. " if absent else
+                                 "Its basic rule is set to let everything in, so this first changes that. "
+                                 if accepts else "") + turn_on))
         elif fw.default == "allow":
             self.check("firewall", "problem", "The firewall is on but lets everything in by default.")
             self.add(_judged(
@@ -267,6 +273,26 @@ class _Run:
                        "The firewall is set to be on and to block incoming connections.")
         else:
             self.check("firewall", "ok", "The firewall is on and blocks incoming connections by default.")
+
+    def useless_rules(self) -> None:
+        """A block that an earlier rule has already let through."""
+        fw: Firewall = self.m.firewall.value or Firewall()
+        if not self.m.firewall.usable or not fw.on or not fw.rules:
+            return
+        dead = [later.line for n, later in enumerate(fw.rules)
+                if later.action == "deny" and later.understood and not later.narrow
+                and any(_covers(earlier, later) for earlier in fw.rules[:n])]
+        if dead:
+            self.add(_judged(
+                "rule-without-effect",
+                title=f"{_count(len(dead), 'firewall rule')} never {'applies' if len(dead) == 1 else 'apply'}",
+                what_it_means="A rule that should block something comes after one that already lets the same "
+                              "traffic in, and the first rule that fits decides. So nothing is blocked by it.",
+                evidence_collector="firewall_rules",
+                evidence=f"{'Line' if len(dead) == 1 else 'Lines'} {_join([str(n) for n in dead], 5)} of this output.",
+                fix_command="",
+                fix_explanation="No single safe command fixes this. If the block matters, delete that rule and "
+                                "add it again in front, with 'sudo ufw insert 1' and the rest of the rule."))
 
     # ---- network ----
 
@@ -306,6 +332,8 @@ class _Run:
             elif service is not None:
                 entry["result"] = f"exposed:{service.id}"
                 services.setdefault(service.id, []).append((s, who))
+                if impostor:
+                    self._unpackaged(service, s, who, programs)
             elif app:
                 entry["result"] = "desktop-apps"
                 apps.append((s, who))
@@ -429,6 +457,23 @@ class _Run:
         # it open, so the socket has to be named too.
         names = sockets + units
         return f"sudo systemctl disable --now {' '.join(names)}", service.advice
+
+    def _unpackaged(self, service: k.Service, s: Socket, who: str, programs: list) -> None:
+        """A service these rules know, run by a program nobody's package brought."""
+        p = min(programs, key=lambda p: KINDS.index(kind_of(p)))
+        severity = k.JUDGEMENTS["unpackaged-service"].severity
+        self.add(_judged(
+            "unpackaged-service", id=f"unpackaged-service:{service.id}:{s.proto}/{s.port}",
+            severity=severity if who == EVERYONE else k.one_step_down(severity),
+            title=f"{_label(p)} on port {s.port} did not come from a package",
+            what_it_means=f"This program takes the place of {service.name}. {_WHAT_IT_IS[kind_of(p)]}",
+            evidence_collector="port_programs",
+            evidence=f"File: {safe_path(p.subject)}, behind {_ports([(s.proto, s.port)])}, "
+                     "in no package's list of files."
+            if p.subject.startswith("/") else f"It is behind {_ports([(s.proto, s.port)])}.",
+            fix_command="",
+            fix_explanation="If you installed it yourself on purpose, ignore this and keep it up to date by "
+                            "hand. If not, take the computer off the network and find out who did."))
 
     def _program(self, hits: list) -> None:
         """A program with no rule of its own, but whose origin is known."""
@@ -566,6 +611,7 @@ class _Run:
             severity="" if reachable or key != "old-version-running" else "low",
             title={"file-changed": f"{name} is not the file its package installed",
                    "file-deleted": f"{name} runs from a file that is gone",
+                   "hidden-place": f"{name} runs from a hiding place",
                    "editable-by-user": f"{name} runs as root, and others can change it",
                    "old-version-running": f"{name} was updated but still runs the old version"}[key],
             what_it_means={
@@ -574,6 +620,9 @@ class _Run:
                                 "purpose or something else did.",
                 "file-deleted": "This program takes connections, and the file it was started from no "
                                 "longer exists, so nobody can check what it is.",
+                "hidden-place": "This program takes connections. No package installed it, and it sits where "
+                                "people do not look: in shared memory, or in a hidden folder among "
+                                "temporary files.",
                 "editable-by-user": f"This program has full control of the computer, but its file or a "
                                     f"folder above it can be changed by {others}. Whatever runs under "
                                     "that account could swap it for something else.",
@@ -589,11 +638,71 @@ class _Run:
                                 "reinstalling the package puts the original back.",
                 "file-deleted": "Close the app and open it again, or restart the computer, then scan again. "
                                 "If this comes back for something you do not recognise, look into it.",
+                "hidden-place": "Unless you know exactly what this is, treat the computer as broken into: take "
+                                "it off the network, leave it running, and ask someone who can look at it.",
                 "editable-by-user": "No single command fixes this safely. Move the program to a folder only "
                                     "root can change, such as /usr/local/lib, and start it from there.",
                 "old-version-running": "Restarts the computer straight away, which restarts the program too. "
                                        "Save your work first.",
             }[key]))
+
+    def startup(self) -> None:
+        """What starts by itself: could only root have changed it, and who put it there?"""
+        fact = self.m.startup
+        if not fact.usable:
+            self.check("startup", "unknown", f"The files behind start-up services could not be checked: {fact.why}.")
+            return
+        editable, lookalikes, by_hand = [], [], []
+        for s in fact.value:
+            # Changing the unit file, or what root runs, gives root. Changing what
+            # an ordinary account runs gives only that account.
+            if s.changeable_by not in ("root", "unknown") and (
+                    s.account == "root" or s.changeable not in s.runs):
+                editable.append(s)
+            if s.package == "":
+                (lookalikes if (twin := _twin(s.unit)) else by_hand).append((s, twin))
+        for s in editable[:8]:
+            self.add(_judged(
+                "startup-editable", id=f"startup-editable:{_unit(s.unit)}",
+                title=f"{_short(_unit(s.unit))} starts as root, and others can change it",
+                what_it_means="This service starts with the computer and has full control of it, but "
+                              f"{safe_name(s.changeable_by)} can change a file it uses. Whatever runs under that account could change what "
+                              "the computer runs as administrator.",
+                evidence_collector="startup_files", evidence=f"File: {safe_path(s.changeable)}.",
+                fix_command="",
+                fix_explanation="No single command fixes this safely. Copy what the service runs to a folder only "
+                                "root can change, such as /usr/local/lib, and point the service there."))
+        for s, twin in lookalikes[:8]:
+            self.add(_judged(
+                "startup-lookalike", id=f"startup-lookalike:{_unit(s.unit)}",
+                title=f"{_short(_unit(s.unit))} looks like {twin} but is not",
+                what_it_means=f"This service starts with the computer. Its name is almost {twin}, which belongs "
+                              "to the system, but no package installed it.",
+                evidence_collector="startup_files",
+                evidence=f"File: {safe_path(s.file)}" + (f", which runs {safe_path(s.runs[0])}." if s.runs else "."),
+                fix_command="",
+                fix_explanation="Read that file to see what it runs. If you did not make it, treat the computer as "
+                                "broken into: take it off the network and ask someone who can look at it."))
+        if by_hand:
+            names = sorted(_unit(s.unit) for s, _ in by_hand)
+            self.add(_judged(
+                "startup-by-hand", title=f"{_count(len(names), 'start-up service')} came from no package",
+                what_it_means="Programs with their own installer add these, and so do people. These start with "
+                              f"the computer: {_join(names, 5)}.",
+                evidence_collector="startup_files",
+                evidence="Their unit files are in no package's list of files.", fix_command="",
+                fix_explanation="Nothing to do if you know them. To see what one runs, use 'systemctl cat' and "
+                                "its name."))
+        if editable or lookalikes:
+            units = {s.unit for s in editable} | {s.unit for s, _ in lookalikes}
+            self.check("startup", "problem", f"{_count(len(units), 'start-up service')} to look at.")
+        elif not fact.known:
+            self.check("startup", "unknown", f"The list of start-up services is incomplete: {fact.why}.")
+        elif any(s.package is None for s in fact.value):
+            self.check("startup", "unknown", "Who installed the start-up services could not be looked up.")
+        else:
+            self.check("startup", "note" if by_hand else "ok",
+                       "Only root can change what starts with the computer.")
 
     # ---- next start ----
 
@@ -668,7 +777,9 @@ class _Run:
         pending = fact.value if fact.usable else []
         urgent = [name for name, secure in pending if secure or name in k.BROWSERS]
         if urgent:
-            key = "security-updates-automatic" if self._automatic() else "security-updates"
+            # "They will install themselves" only holds while the daily refresh works.
+            key = "security-updates-automatic" if self._automatic() and (
+                age is None or age <= k.UPDATE_LIST_FRESH_DAYS) else "security-updates"
             more = "" if fact.known else "at least "
             self.check("updates", "problem",
                        f"{more}{_count(len(urgent), 'security update')} waiting.".capitalize())
@@ -697,7 +808,10 @@ class _Run:
                 evidence="No waiting package comes from a security repository.",
                 fix_command=UPDATE_COMMAND, fix_explanation="Installs them when it suits you."))
         old = age is not None and age > k.UPDATE_LIST_OLD_DAYS
-        if age is not None and age > k.UPDATE_LIST_FRESH_DAYS:
+        if age is not None and age > k.UPDATE_LIST_FRESH_DAYS and self._automatic():
+            self.check("updates", "problem" if old else "unknown",
+                       f"No security update is listed, but the list is {int(age)} days old.")
+        elif age is not None and age > k.UPDATE_LIST_FRESH_DAYS:
             days = int(age)
             self.check("updates", "problem" if old else "unknown",
                        f"No security update is listed, but the list is {days} days old.")
@@ -723,6 +837,20 @@ class _Run:
         if state is None:
             why = self.m.periodic.why or self.m.enabled.why
             self.check("auto-updates", "unknown", f"Automatic updates could not be checked: {why}.")
+        elif state and (age := self._age_days()) is not None and age > k.UPDATE_LIST_FRESH_DAYS:
+            days, old = int(age), age > k.UPDATE_LIST_OLD_DAYS
+            self.check("auto-updates", "problem",
+                       f"Automatic updates are on, but the last refresh was {days} days ago.")
+            self.add(_judged(
+                "auto-updates-stuck", severity="" if old else "low",
+                title=f"Automatic updates stopped working {days} days ago",
+                what_it_means="The settings say this computer looks for updates every day, but it has not "
+                              "managed to in that time. Either it was switched off, or something stops it.",
+                evidence_collector="apt_freshness",
+                evidence=f"The newest refresh stamp is {days} days before this scan, and automatic updates are on.",
+                fix_command=REFRESH_COMMAND,
+                fix_explanation="Asks for the current list now and shows any error that is in the way. If this "
+                                "comes back, look at 'journalctl -u apt-daily.service'."))
         elif state:
             self.check("auto-updates", "ok", "Automatic security updates are on.")
         else:
@@ -829,18 +957,30 @@ class _Run:
                 fix_explanation="Finishes the interrupted installation. It removes nothing."))
 
     def logins(self) -> None:
-        fact = self.m.logins
-        public = sorted({a for _, a in fact.value if ipaddress.ip_address(a).is_global}) if fact.usable else []
+        fact, admins = self.m.logins, self.m.admins.value if self.m.admins.usable else []
+        public = [(who, address, still) for who, address, still in (fact.value if fact.usable else [])
+                  if ipaddress.ip_address(address).is_global]
         if public:
-            self.check("logins", "note", "There is a recent login from an internet address.")
-            who = sorted({u for u, a in fact.value if a in public})
+            powerful = sorted({who for who, _, _ in public if who in admins or who == "root"})
+            key = "remote-login-admin" if powerful else "remote-login-public"
+            self.check("logins", "problem" if powerful else "note",
+                       "There is a recent login from an internet address.")
+            names = powerful or sorted({who for who, _, _ in public})
+            mine = [entry for entry in public if entry[0] in names]
             self.add(_judged(
-                "remote-login-public",
-                what_it_means="Someone used a valid account from outside your home network. That is fine "
-                              "if it was you. If not, change that account's password now.",
+                key, title=f"{_short(names[0])} logged in from the internet, with administrator rights"
+                if powerful and len(names) == 1 else "",
+                what_it_means="Someone used a valid account from outside your home network" + (
+                    ", and that account can change the whole system" if powerful else "") +
+                ". That is fine if it was you. If not, " + (
+                    "treat the computer as broken into." if powerful else "change that account's password now."),
                 evidence_collector="recent_logins",
-                evidence=f"{_join(who)} logged in from {_join(public, 3)}.",
-                fix_command="", fix_explanation="Nothing to run. Only you can say whether it was you."))
+                evidence=f"{_join(names)} logged in from {_join(sorted({a for _, a, _ in mine}), 3)}"
+                         + (", and that session was still open during the scan." if any(s for *_, s in mine) else "."),
+                fix_command="",
+                fix_explanation="Only you can say whether it was you. If it was not, take the computer off the "
+                                "network first, then change the password from another one." if powerful else
+                                "Nothing to run. Only you can say whether it was you."))
         elif not fact.known:
             self.check("logins", "unknown", f"The login history could not be fully checked: {fact.why}.")
         else:
@@ -883,7 +1023,8 @@ class _Run:
             ("upgradable", self.m.updates), ("enabled_services", self.m.enabled),
             ("active_services", self.m.active), ("addresses", self.m.interfaces),
             ("reboot_packages", self.m.restart_packages), ("sudo_group", self.m.admins),
-            ("recent_logins", self.m.logins), ("port_programs", self.m.programs)) if fact.odd]
+            ("recent_logins", self.m.logins), ("port_programs", self.m.programs),
+            ("startup_files", self.m.startup)) if fact.odd]
         if odd and not self.m.planted:
             name, lines = odd[0]
             self.add(_judged(
@@ -910,6 +1051,55 @@ def _service_for(s: Socket) -> k.Service | None:
     return None
 
 
+def _covers(earlier, later) -> bool:
+    """Does the earlier rule let in everything the later one would block?"""
+    if earlier.action != "allow" or not earlier.understood or earlier.narrow:
+        return False
+    return set(later.families) <= set(earlier.families) \
+        and (not earlier.protos or later.protos and set(later.protos) <= set(earlier.protos)) \
+        and (not earlier.ports or later.ports and all(
+            any(a <= low and high <= b for a, b in earlier.ports) for low, high in later.ports)) \
+        and (earlier.source is None or later.source is not None and later.source.version == earlier.source.version
+             and later.source.subnet_of(earlier.source))
+
+
+def _unit(name: str) -> str:
+    return name if re.match(r"[A-Za-z0-9@_.:-]{1,80}\Z", name) else "(unprintable name)"
+
+
+def _twin(unit: str) -> str:
+    """The real service whose name this one nearly has, or ""."""
+    name = unit.removesuffix(".service").split("@")[0]
+    if name in k.REAL_SERVICES or len(name) < 7:
+        return ""
+    return next((real for real in sorted(k.REAL_SERVICES) if abs(len(real) - len(name)) <= 2
+                 and _edits(name, real) <= (2 if len(real) >= 12 else 1)), "")
+
+
+def _edits(a: str, b: str) -> int:
+    """Letters to add, drop, change or swap to turn one name into the other."""
+    before, last = None, list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        row = [i]
+        for j, y in enumerate(b, 1):
+            cost = min(last[j] + 1, row[-1] + 1, last[j - 1] + (x != y))
+            if before and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                cost = min(cost, before[j - 2] + 1)
+            row.append(cost)
+        before, last = last, row
+    return last[-1]
+
+
+def _short(name: str) -> str:
+    return name if len(name) <= 24 else name[:23] + "\u2026"
+
+
+def _hidden_place(path: str) -> bool:
+    """Shared memory, or a hidden folder among temporary files. AppImage programs
+    use /tmp/.mount_*, which is a private file system and handled before this."""
+    return path.startswith("/dev/shm/") or bool(re.match(r"/(var/)?tmp/(.*/)?\.(?!mount_)", path))
+
+
 def _identity(programs: list) -> tuple:
     return tuple(sorted({(kind_of(p), p.subject, p.file) for p in programs}))
 
@@ -917,8 +1107,7 @@ def _identity(programs: list) -> tuple:
 def _label(p: Program) -> str:
     """A short name for a title: the file's name, or the module python runs."""
     name = p.runs[3:] if (p.runs or "").startswith("-m ") else p.subject.rsplit("/", 1)[-1]
-    name = safe_name(name)
-    return name if len(name) <= 24 else name[:23] + "\u2026"
+    return _short(safe_name(name))
 
 
 def _trouble(p: Program) -> str:
@@ -931,6 +1120,8 @@ def _trouble(p: Program) -> str:
         return "file-changed" if p.intact_now is False else "old-version-running"
     if p.state == "same" and p.package and p.intact is False:
         return "file-changed"
+    if p.package == "" and _hidden_place(p.subject):
+        return "hidden-place"
     if p.uid == 0 and p.changeable_by not in ("root", "unknown"):
         return "editable-by-user"
     return ""
@@ -979,8 +1170,10 @@ def _summary(findings: list, checks: list) -> tuple[str, str, list]:
 def judge(observations: list) -> Report:
     run = _Run(read_machine(observations))
     run.firewall()
+    run.useless_rules()
     run.network()
     run.programs()
+    run.startup()
     run.next_start()
     run.updates()
     run.auto_updates()

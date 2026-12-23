@@ -80,10 +80,11 @@ class EveryCollectorEveryWay(unittest.TestCase):
             how = rng.choice(list(BREAKS))
             after = {f.id for f in engine.analyse(broken(obs, name, how)).findings}
             own = {"upgradable": {"security-updates", "other-updates", "update-list-old"},
-                   "apt_freshness": {"update-list-old"}, "reboot_required": {"restart"},
+                   "apt_freshness": {"update-list-old", "auto-updates-stuck"}, "reboot_required": {"restart"},
                    "reboot_packages": set(), "dpkg_health": {"broken-packages"},
-                   "auto_updates": {"auto-updates-off"}, "os_release": {"support-ended"},
-                   "sudo_group": {"several-admins"}, "recent_logins": {"remote-login-public"}}
+                   "auto_updates": {"auto-updates-off", "auto-updates-stuck"}, "os_release": {"support-ended"},
+                   "sudo_group": {"several-admins", "remote-login-admin"},
+                   "recent_logins": {"remote-login-public", "remote-login-admin"}}
             lost = before - after - own.get(name, set())
             self.assertEqual(lost, set(), f"machine {n}: breaking {name} ({how}) lost {lost}")
 

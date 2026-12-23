@@ -1,0 +1,48 @@
+{
+  "overall": "needs_attention",
+  "headline": "This machine is well set up, but one Docker database port is open to your network despite the firewall.",
+  "points": [
+    "Port 5432, normally a PostgreSQL database, is published by Docker to every network, and Docker's published ports skip the ufw firewall.",
+    "The firewall is on and blocks incoming connections by default, with SSH as its only listed exception.",
+    "SSH accepts keys only and refuses root logins, so password guessing cannot get in.",
+    "Automatic updates are on, the update list is fresh, and the only pending package is a routine vim update."
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "title": "Docker database port 5432 is reachable despite the firewall",
+      "what_it_means": "A Docker container is offering port 5432, the usual port for a PostgreSQL database, to every network this computer joins. Docker writes its own network rules that are applied before ufw's, so your firewall does not block this port even though it looks as if it should. Anyone on the same Wi-Fi could try to connect, and the only thing left protecting the data is the database's own password, which is often a simple one in development setups. A home router normally keeps strangers on the internet out, so the main concern is other devices on your network and any public or shared Wi-Fi you use.",
+      "evidence_collector": "listening_ports",
+      "evidence": "The line for 0.0.0.0:5432 belongs to docker-proxy. 0.0.0.0 means all network interfaces, not just this computer, and docker-proxy means Docker published the port. The firewall list has no rule allowing 5432, but that does not stop ports published by Docker.",
+      "fix_command": "sudo iptables -I DOCKER-USER -i wlp2s0 -p tcp -m conntrack --ctorigdstport 5432 --ctdir ORIGINAL -j DROP",
+      "fix_explanation": "This blocks connections to port 5432 arriving over your Wi-Fi, while programs on this computer can still use the database. It lasts only until the next restart. For a permanent fix, change the container's port setting from 5432:5432 to 127.0.0.1:5432:5432 in your compose file or docker run command, then recreate the container, making sure its data is kept in a volume first. Skip this if other devices are meant to use the database."
+    },
+    {
+      "severity": "low",
+      "title": "Two development servers rely on the firewall alone",
+      "what_it_means": "Two programs running under your account, on ports 3000 and 8000, are listening on all networks. The firewall currently blocks both from outside, so they are not exposed now. If the firewall were ever turned off, others on your network could reach them, and the one on port 8000 is Python's simple file server, which lets any visitor browse the folder it was started in without a password.",
+      "evidence_collector": "port_programs",
+      "evidence": "Port 8000 runs python3 with '-m http.server' and port 3000 runs /home/med/app/server.py, both as user med and both on all addresses. The firewall denies incoming traffic by default and has no rule allowing either port.",
+      "fix_command": "",
+      "fix_explanation": "Nothing urgent, because the firewall is blocking both. Stop them when you are finished with them. Next time, start the file server with 'python3 -m http.server 8000 --bind 127.0.0.1' so only this computer can reach it, and set your own app to listen on 127.0.0.1 too."
+    },
+    {
+      "severity": "info",
+      "title": "Remote login (SSH) is open but well locked down",
+      "what_it_means": "SSH lets you log in to this computer from another one, and it is reachable from your network. It is configured safely: it needs a key file rather than a password, and the root account cannot log in directly.",
+      "evidence_collector": "ssh_settings",
+      "evidence": "The settings show passwordauthentication no, kbdinteractiveauthentication no, permitrootlogin no and permitemptypasswords no.",
+      "fix_command": "",
+      "fix_explanation": "No action is needed if you use SSH. If you never log in to this computer remotely, you could turn the service off to have one less open port."
+    },
+    {
+      "severity": "info",
+      "title": "One routine vim update is waiting",
+      "what_it_means": "A newer version of the vim text editor is available. It comes from the regular updates channel, not the security one, so it is ordinary maintenance.",
+      "evidence_collector": "upgradable",
+      "evidence": "The only package listed is vim, from noble-updates. Nothing is listed from noble-security.",
+      "fix_command": "sudo apt install --only-upgrade vim",
+      "fix_explanation": "This updates vim to the newer version and leaves your other programs as they are. Ubuntu's automatic updates usually install only security fixes, so this one may wait until you run it."
+    }
+  ]
+}

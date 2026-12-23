@@ -23,7 +23,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import knowledge as k  # noqa: E402
-from collectors import COLLECTORS, PROGRAMS as PORT_PROGRAMS, PROGRAMS_DESCRIPTION, PROGRAMS_READS, Observation  # noqa: E402,E501
+import collectors  # noqa: E402
+from collectors import COLLECTORS, Observation  # noqa: E402
 
 NOW = 1_798_000_000          # 22 December 2026
 DAY = 86400
@@ -60,7 +61,7 @@ PACKAGED = {
 FROM_ADDED_REPOSITORY = {"mongod", "dockerd", "docker-proxy", "firefox"}
 # What a program without a rule of its own can turn out to be.
 ORIGINS = ("distribution", "distribution-own", "older", "added", "single", "by-hand", "personal", "script",
-           "module", "unnamed", "temporary", "snap", "container", "private")
+           "module", "unnamed", "temporary", "hidden", "snap", "container", "private")
 TROUBLES = ("changed", "changed-now", "deleted", "old", "editable")
 
 
@@ -110,6 +111,7 @@ class State:
     broken: list = field(default_factory=list)
     admins: list = field(default_factory=lambda: ["med"])
     logins: list = field(default_factory=list)      # (user, address)
+    startup: list = field(default_factory=list)     # (unit, "by-hand" | "lookalike" | "editable" | "own")
 
 
 # ---------- drawing a machine ----------
@@ -145,7 +147,7 @@ def draw(rng: random.Random) -> State:
                 x.name = "listener"                  # sits on an app's port, is not that app
         if not x.docker and x.origin not in ("module", "unnamed", "snap", "container", "private") \
                 and rng.random() < 0.12:
-            x.trouble = rng.choice(TROUBLES if x.origin not in ("by-hand", "personal", "temporary", "script")
+            x.trouble = rng.choice(TROUBLES if x.origin not in ("by-hand", "personal", "temporary", "hidden", "script")
                                    else ("deleted", "editable"))
     for _ in range(rng.choice([0, 1, 2, 4, 8])):
         ports = rng.choice([[], [(rng.choice([22, 445, 139, 3389, 5900, 80, 3000, 8080, 6379]),) * 2],
@@ -170,7 +172,10 @@ def draw(rng: random.Random) -> State:
     s.restart = rng.choices(["no", "core", "minor", "unnamed"], [6, 2, 1, 1])[0]
     s.broken = rng.choice([[], [], [], ["libfoo", "foo-utils"]])
     s.admins = rng.choice([["med"], ["med", "alice"], []])
-    s.logins = rng.choice([[], [("med", "192.168.1.7")], [("med", "8.8.4.4")]])
+    s.logins = rng.choice([[], [("med", "192.168.1.7")], [("med", "8.8.4.4")], [("alice", "8.8.4.4")]])
+    s.startup = rng.sample([("ollama.service", "by-hand"), ("backup.service", "editable"),
+                            ("systemd-netwrkd.service", "lookalike"), ("notes.service", "own")],
+                           rng.choice([0, 0, 0, 1, 2]))
     return s
 
 
@@ -221,18 +226,18 @@ def _program_rows(s: State) -> list[dict]:
             continue
         name = x.name or x.program
         folder = {"by-hand": "/usr/local/bin", "personal": "/home/med/bin", "script": "/home/med/app",
-                  "temporary": "/tmp/build", "snap": "/snap/tool/12/bin", "private": "/tmp/.mount_x"}.get(
+                  "temporary": "/tmp/build", "hidden": "/dev/shm/.x", "snap": "/snap/tool/12/bin", "private": "/tmp/.mount_x"}.get(
                       x.origin, "/usr/bin")
         path = f"{folder}/{name}"
         row.update(seen=True, pid=900 + i, uid=uid, file=path, unit=f"{name}.service" if uid < 1000 else "",
                    inside={"snap": "snap", "container": "podman"}.get(x.origin, ""),
                    state={"private": "elsewhere", "container": "elsewhere"}.get(x.origin, "same"),
-                   changeable_by="med" if x.origin in ("personal", "script", "temporary") else
+                   changeable_by="med" if x.origin in ("personal", "script", "temporary", "hidden") else
                    "unknown" if x.origin in ("private", "container") else "root")
         if x.origin in ("script", "module", "unnamed"):
             row.update(file="/usr/bin/python3.12", runs={"script": path + ".py", "module": "-m http.server",
                                                          "unnamed": ""}[x.origin])
-        if x.origin in ("personal", "by-hand", "script", "temporary"):
+        if x.origin in ("personal", "by-hand", "script", "temporary", "hidden"):
             row["package"] = ""
         elif x.origin not in ("module", "unnamed", "snap", "container", "private"):
             row.update(package=PACKAGED.get(x.program, (name, 0))[0], version="1.0-1", intact=True,
@@ -256,6 +261,18 @@ def _program_rows(s: State) -> list[dict]:
                          "unit": "init.scope", "state": "same", "intact": True, "changeable_by": "root",
                          "origin": "distribution"})
     return rows
+
+
+def _startup_rows(s: State) -> list[dict]:
+    rows = []
+    for unit, kind in s.startup:
+        name = unit.removesuffix(".service")
+        home = {"editable": "/home/med/bin", "own": "/home/med/bin"}.get(kind, "/usr/local/bin")
+        rows.append({"unit": unit, "file": f"/etc/systemd/system/{unit}", "account": "med" if kind == "own" else "root",
+                     "runs": [f"{home}/{name}"], "changeable_by": "med" if home.startswith("/home") else "root",
+                     "changeable": f"{home}/{name}" if home.startswith("/home") else "",
+                     "package": "backup-tool" if kind == "editable" else ""})
+    return [*rows, {"ordinary": 41}]
 
 
 def _ufw(s: State) -> str:
@@ -353,9 +370,13 @@ def observations(s: State) -> list[Observation]:
         "active_services": _ran("active_services", "\n".join(
             f"{u:<40} loaded active running Some description" for u in dict.fromkeys(active))),
     }
-    return [ran[name] for name in COLLECTORS] + [Observation(
-        PORT_PROGRAMS, PROGRAMS_DESCRIPTION, PROGRAMS_READS, "\n".join(json.dumps(r) for r in _program_rows(s)), True, "ran", 0,
-        "" if s.root else "143 processes belong to other accounts and could not be looked at")]
+    c = collectors
+    return [ran[name] for name in COLLECTORS] + [
+        Observation(c.PROGRAMS, c.PROGRAMS_DESCRIPTION, c.PROGRAMS_READS,
+                    "\n".join(json.dumps(r) for r in _program_rows(s)), True, "ran", 0,
+                    "" if s.root else "143 processes belong to other accounts and could not be looked at"),
+        Observation(c.STARTUP, c.STARTUP_DESCRIPTION, c.STARTUP_READS,
+                    "\n".join(json.dumps(r) for r in _startup_rows(s)), True, "ran", 0)]
 
 
 # ---------- the right answer, from the state alone ----------
@@ -408,7 +429,7 @@ def _ssh_severity(s: State) -> str:
 
 
 _KINDS = {"packaged": "distribution", "distribution-own": "distribution", "older": "distribution-older",
-          "added": "other-repository", "single": "no-repository", "script": "personal", "private": "private"}
+          "added": "other-repository", "single": "no-repository", "script": "personal", "hidden": "temporary", "private": "private"}
 
 
 def _program_truth(s: State, strangers: dict, reachable: dict) -> dict[str, str]:
@@ -429,18 +450,20 @@ def _program_truth(s: State, strangers: dict, reachable: dict) -> dict[str, str]
         out[f"program:{kind}:" + ",".join(f"{a}/{b}" for a, b in ports)] = _step(
             "low" if limited else "medium", "everyone" if everyone else "some")
     names = {"changed": "file-changed", "changed-now": "file-changed", "deleted": "file-deleted",
-             "old": "old-version-running", "editable": "editable-by-user"}
+             "old": "old-version-running", "editable": "editable-by-user", "hidden": "hidden-place"}
     troubled: dict[tuple, list] = {}
     for x in s.listeners:
         if (s.root or account_of(x) == 1000) and not x.docker and x.origin not in ("snap", "container"):
             # A program root runs from a folder of the user's needs no other mishap.
             trouble = x.trouble or ("editable" if account_of(x) == 0 and x.origin in ("personal", "temporary") else "")
+            if x.origin == "hidden" and trouble != "deleted":
+                trouble = "hidden"
             if trouble:
                 troubled.setdefault((names[trouble], _file_of(x)), []).append(x)
     for (name, _), group in troubled.items():
         ports = sorted((x.proto, x.port) for x in group)
         out[f"{name}:" + ",".join(f"{a}/{b}" for a, b in ports)] = {
-            "file-changed": "high", "old-version-running": "medium" if any(p in reachable for p in ports)
+            "file-changed": "high", "hidden-place": "high", "old-version-running": "medium" if any(p in reachable for p in ports)
             else "low"}.get(name, "medium")
     return out
 
@@ -450,6 +473,22 @@ def _file_of(x: Listener) -> tuple:
         {"packaged": "/usr/bin", "distribution": "/usr/bin", "distribution-own": "/usr/bin", "older": "/usr/bin",
          "added": "/usr/bin", "single": "/usr/bin", "container": "/usr/bin"}.get(x.origin, x.origin),
         x.name or x.program)
+
+
+def _blocks_nothing(rules: list, n: int) -> bool:
+    """Tried port by port and sender by sender: does an earlier rule always get there first?"""
+    if rules[n].action not in ("DENY", "REJECT"):
+        return False
+    networks = {"192.168.0.0/16": 1, "192.168.1.0/24": 2, "192.168.1.20": 3}
+    lan = networks.get(rules[n].source, 0)
+    for earlier in rules[:n]:
+        wider = earlier.source in ("Anywhere", rules[n].source) or 0 < networks.get(earlier.source, 0) < lan
+        ports = rules[n].ports or [(1, 1), (65535, 65535)]
+        protos = [rules[n].proto] if rules[n].proto else ["tcp", "udp"]
+        if earlier.action in ("ALLOW", "LIMIT") and wider and all(
+                earlier.covers(proto, port) for proto in protos for low, high in ports for port in (low, high)):
+            return True
+    return False
 
 
 def truth(s: State) -> dict[str, str]:
@@ -488,6 +527,8 @@ def truth(s: State) -> dict[str, str]:
             apps = True
         else:
             service = x.service
+            if loose and (x.port != 2222 or s.root):
+                out[f"unpackaged-service:{service}:{x.proto}/{x.port}"] = _step("medium", who)
             if x.port == 2222 and (not s.root or x.docker):     # only the program name says it is SSH
                 if s.root:
                     named["tcp/2222"] = (x, who)
@@ -515,13 +556,13 @@ def truth(s: State) -> dict[str, str]:
                 _ssh_severity(s) if service == "ssh" else base[service], who)
 
     urgent = [n for n, kind in s.updates if kind != "normal"]
+    stuck = s.automatic == "on" and s.list_age > 7
     if urgent:
-        out["security-updates"] = "medium" if s.automatic == "on" else "high"
-    else:
-        if s.updates:
-            out["other-updates"] = "info"
-        if s.list_age > 7:
-            out["update-list-old"] = "medium" if s.list_age > 15 else "low"
+        out["security-updates"] = "medium" if s.automatic == "on" and not stuck else "high"
+    elif s.updates:
+        out["other-updates"] = "info"
+    if s.list_age > 7 and (stuck or not urgent):
+        out["auto-updates-stuck" if stuck else "update-list-old"] = "medium" if s.list_age > 15 else "low"
     if s.automatic != "on":
         out["auto-updates-off"] = "medium"
     if s.restart != "no":
@@ -530,8 +571,19 @@ def truth(s: State) -> dict[str, str]:
         out["support-ended"] = "high"
     if s.broken:
         out["broken-packages"] = "medium"
-    if any(not a.startswith("192.168.") for _, a in s.logins):
-        out["remote-login-public"] = "low"
+    outside = {u for u, a in s.logins if not a.startswith("192.168.")}
+    if outside:
+        out["remote-login-admin" if outside & set(s.admins) else "remote-login-public"] = \
+            "medium" if outside & set(s.admins) else "low"
+    if s.firewall == "on" and s.root and any(_blocks_nothing(s.rules, n) for n in range(len(s.rules))):
+        out["rule-without-effect"] = "low"
+    for unit, kind in s.startup:
+        if kind == "editable":
+            out[f"startup-editable:{unit}"] = "medium"
+        elif kind == "lookalike":
+            out[f"startup-lookalike:{unit}"] = "medium"
+        else:
+            out["startup-by-hand"] = "info"
     if len(s.admins) > 1:
         out["several-admins"] = "info"
     return out

@@ -208,11 +208,16 @@ def report_for(listeners: list, **state):
     return engine.analyse(sim.observations(State(firewall="off", listeners=listeners, **state)))
 
 
+def programs_in(obs: list):
+    return next(o for o in obs if o.name == "port_programs")
+
+
 def with_rows(change, listeners: list, **state):
     """The same scan with the collector's rows edited."""
     obs = sim.observations(State(firewall="off", listeners=listeners, **state))
-    rows = [json.loads(line) for line in obs[-1].output.split("\n")]
-    obs[-1].output = "\n".join(json.dumps(r) if isinstance(r, dict) else r for r in change(rows))
+    o = programs_in(obs)
+    rows = [json.loads(line) for line in o.output.split("\n")]
+    o.output = "\n".join(json.dumps(r) if isinstance(r, dict) else r for r in change(rows))
     return engine.analyse(obs)
 
 
@@ -273,7 +278,9 @@ class Judging(unittest.TestCase):
     def test_an_older_helper_is_pointed_out(self):
         obs = sim.observations(State())
         self.assertFalse(engine.analyse(obs).engine["old_helper"])
-        self.assertTrue(engine.analyse(obs[:-1]).engine["old_helper"])
+        for name in ("port_programs", "startup_files"):
+            older = engine.analyse([o for o in obs if o.name != name])
+            self.assertEqual((older.engine["old_helper"], older.overall), (True, "incomplete"))
 
     def test_a_flatpak_is_named_as_one(self):
         got = self.ids(with_rows(lambda rows: [{**rows[0], "inside": "flatpak", "state": "elsewhere"}],
@@ -293,11 +300,11 @@ class Judging(unittest.TestCase):
     def test_a_full_scan_without_the_answer_is_not_good(self):
         obs = sim.observations(State(listeners=[Listener("tcp", 5432, "local", "postgres", "postgres")]))
         self.assertEqual(engine.analyse(obs).overall, "good")
-        for name, broken in {"left out": obs[:-1], "empty": [*obs[:-1], collectors.Observation(
-                **{**obs[-1].as_dict(), "output": ""})], "garbage": [*obs[:-1], collectors.Observation(
-                    **{**obs[-1].as_dict(), "output": '{"port": 5432}'})]}.items():
+        rest, good = [o for o in obs if o.name != "port_programs"], programs_in(obs).as_dict()
+        for name, instead in {"left out": [], "empty": [{**good, "output": ""}],
+                              "garbage": [{**good, "output": '{"port": 5432}'}]}.items():
             with self.subTest(name):
-                report = engine.analyse(broken)
+                report = engine.analyse(rest + [collectors.Observation(**o) for o in instead])
                 self.assertEqual((report.overall, report.audit["problems"]), ("incomplete", []))
 
 
@@ -318,7 +325,7 @@ class TextOtherPeopleWrote(unittest.TestCase):
         self.assertEqual({f.fix_command for f in report.findings if f.id.startswith("program")}, {""})
 
     def test_a_line_of_the_wrong_shape_is_not_believed(self):
-        good = json.loads(sim.observations(State(listeners=[stranger(origin="distribution")]))[-1].output)
+        good = json.loads(programs_in(sim.observations(State(listeners=[stranger(origin="distribution")]))).output)
         for name, change in {
             "port as text": {"port": "8080"}, "number as yes": {"uid": True}, "unknown state": {"state": "fine"},
             "unknown origin": {"origin": "trust me"}, "extra field": {"safe": True}, "bad address": {"address": "x"},

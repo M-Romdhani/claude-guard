@@ -89,6 +89,18 @@ class Program:
 
 
 @dataclass(frozen=True)
+class Startup:
+    """A service that starts by itself and is out of the ordinary."""
+    unit: str
+    file: str
+    account: str
+    runs: tuple
+    changeable_by: str
+    changeable: str
+    package: str | None
+
+
+@dataclass(frozen=True)
 class FirewallRule:
     action: str              # allow | deny | skip
     families: tuple
@@ -338,6 +350,31 @@ def read_programs(raw: Raw) -> Fact:
         else:
             found.setdefault(entry[0], []).append(entry[1])
     return _finish(found, odd, raw)
+
+
+def read_startup(raw: Raw) -> Fact:
+    """list of Startup. The count of ordinary services at the end shows it is whole."""
+    if not raw.ran or raw.exit_code != 0:
+        return _unknown(raw.why or "what starts by itself could not be looked up")
+    found, odd, ended = [], [], False
+    for n, line in enumerate(raw.lines, 1):
+        try:
+            d = json.loads(line) if len(line) <= 4 * MAX_LINE else None
+        except (ValueError, RecursionError):
+            d = None
+        if isinstance(d, dict) and set(d) == {"ordinary"} and type(d["ordinary"]) is int:
+            ended = True
+        elif isinstance(d, dict) and set(d) == {*Startup.__dataclass_fields__} \
+                and isinstance(d["runs"], list) and (d["package"] is None or isinstance(d["package"], str)) \
+                and all(isinstance(d[key], str) for key in ("unit", "file", "account", "changeable_by", "changeable")) \
+                and all(isinstance(f, str) for f in d["runs"]):
+            found.append(Startup(**{**d, "runs": tuple(d["runs"])}))
+        else:
+            odd.append(n)
+    fact = _finish(found, odd, raw)
+    if fact.known and not ended:
+        return Fact(PARTIAL, found, "the end of the list is missing")
+    return fact
 
 
 _UFW_RULE = re.compile(r"(?P<to>\S.*?) (?P<action>ALLOW|DENY|REJECT|LIMIT)(?: (?P<way>IN|OUT|FWD))? "
@@ -609,7 +646,7 @@ def read_active(raw: Raw) -> Fact:
 
 
 def read_logins(raw: Raw) -> Fact:
-    """list of (account, address) for logins that came over a network"""
+    """list of (account, address, still open) for logins that came over a network"""
     if not raw.ran or raw.exit_code != 0:
         return _unknown(raw.why or "the login history was not readable")
     found, odd = [], []
@@ -628,7 +665,7 @@ def read_logins(raw: Raw) -> Fact:
             # The older collector ran `last` without addresses.
             odd.append(n) if not raw.old else None
         elif not address.is_unspecified:
-            found.append((safe_name(parts[0]), str(address)))
+            found.append((safe_name(parts[0]), str(address), "still logged in" in line))
     if raw.old:
         return Fact(PARTIAL, found, "the older helper does not record addresses")
     return _finish(found, odd, raw)
@@ -681,6 +718,7 @@ class Machine:
     active: Fact
     logins: Fact
     release: Fact
+    startup: Fact
     programs: Fact
     full_view: bool            # could the programs of every account be looked at?
     timers_listed: bool
@@ -726,12 +764,13 @@ def read_machine(observations: list) -> Machine:
         active=active,
         logins=read_logins(raw("recent_logins")),
         release=read_release(raw("os_release")),
+        startup=read_startup(raw("startup_files")),
         programs=read_programs(raw("port_programs")),
         full_view=raw("port_programs").ran and "belong to other accounts" not in raw("port_programs").errors,
         timers_listed=bool(enabled_obs and "timer" in enabled_obs.command),
         ports_by_root=raw("firewall_rules").ran and raw("firewall_rules").exit_code == 0
         and bool(ports_obs and re.search(r"-\S*p", ports_obs.command)),
         planted=find_planted_text(observations),
-        old_helper=any(o.status == "" for o in observations) or "port_programs" not in by_name,
+        old_helper=any(o.status == "" for o in observations) or not {"port_programs", "startup_files"} <= set(by_name),
         evidence=raws,
     )

@@ -1,8 +1,8 @@
 """Deterministic, read-only system collectors.
 
 Nothing in this module changes system state, and nothing here decides what is
-good or bad. Every command is a fixed argv list in COLLECTORS or, for the one
-collector that is not a single command, in WHERE_FROM -- there is no path by
+good or bad. Every command is a fixed argv list in COLLECTORS or, for the two
+collectors that are not a single command, in WHERE_FROM -- there is no path by
 which text read from the machine can become a command executed here.
 
 What the rules need from this layer is not only the text but how it was
@@ -27,6 +27,7 @@ import json
 import os
 import pwd
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -103,7 +104,7 @@ COLLECTORS: dict[str, tuple[str, list[str]]] = {
 }
 
 
-# The one collector that is not a single command. It follows each listening
+# The first of two collectors that are not a single command. It follows each listening
 # socket to the process holding it, the file that process runs and the package
 # that installed the file.
 PROGRAMS = "port_programs"
@@ -113,7 +114,15 @@ PROGRAMS_DESCRIPTION = (
     "need administrator rights.")
 PROGRAMS_READS = "read /proc and the package database"
 
-COMMANDS = {**{name: " ".join(argv) for name, (_, argv) in COLLECTORS.items()}, PROGRAMS: PROGRAMS_READS}
+# The second one: the files behind what systemd starts by itself.
+STARTUP = "startup_files"
+STARTUP_DESCRIPTION = (
+    "Services that start by themselves and are out of the ordinary: no package installed them, or an "
+    "account other than root could change what they run. The last line counts the ordinary ones.")
+STARTUP_READS = "read /etc/systemd/system and the package database"
+
+COMMANDS = {**{name: " ".join(argv) for name, (_, argv) in COLLECTORS.items()},
+            PROGRAMS: PROGRAMS_READS, STARTUP: STARTUP_READS}
 
 
 def _find(binary: str) -> str | None:
@@ -129,6 +138,8 @@ def _find(binary: str) -> str | None:
 def run_one(name: str) -> Observation:
     if name == PROGRAMS:
         return port_programs()
+    if name == STARTUP:
+        return startup_files()
     description, argv = COLLECTORS[name]
     command = " ".join(argv)
 
@@ -163,7 +174,7 @@ def collect_all(on_progress=None) -> list[Observation]:
     on_progress(index, total, name) is called after each command so a caller can
     show which command is running.
     """
-    names = [*COLLECTORS, PROGRAMS]
+    names = list(COMMANDS)
     total = len(names)
     results = []
     for i, name in enumerate(names, start=1):
@@ -505,3 +516,112 @@ def port_programs(database: Path = Path("/var/lib/dpkg")) -> Observation:
     output = "\n".join(lines)
     return answer(output[:MAX_OUTPUT_CHARS], errors=note,
                   cut=len(sockets) > MAX_SOCKETS or len(output) > MAX_OUTPUT_CHARS)
+
+
+# ---------- the files behind what starts by itself ----------
+#
+# One JSON object per service that is out of the ordinary, then a count:
+#
+#   unit, file      the service and the unit file systemd reads
+#   package         who installed that file; "" = no package, null = not looked up
+#   account         who it runs as
+#   runs            the files it starts, scripts included
+#   changeable_by   root, or the first other account that could change the unit
+#                   file, one of the files it runs, or a folder above them
+#   changeable      which file that is
+
+UNIT_FOLDERS = ("/etc/systemd/system", "/run/systemd/system", "/usr/local/lib/systemd/system",
+                "/usr/lib/systemd/system", "/lib/systemd/system")
+
+
+def _unit_file(name: str, folders: tuple) -> str:
+    template = re.sub(r"@.*(\.\w+)\Z", r"@\1", name)
+    for folder in folders:
+        for candidate in (name, template):
+            if os.path.isfile(f"{folder}/{candidate}"):
+                return f"{folder}/{candidate}"
+    return ""
+
+
+def _settings(files: list) -> list:
+    """(key, value) pairs of a unit and its drop-ins, long lines joined."""
+    pairs = []
+    for path in files:
+        try:
+            text = Path(path).read_text(errors="replace")
+        except OSError:
+            continue
+        for line in text.replace("\\\n", " ").split("\n"):
+            key, equals, value = line.partition("=")
+            if equals and re.match(r"[A-Za-z]+\s*\Z", key):
+                pairs.append((key.strip(), value.strip()))
+    return pairs
+
+
+def _started_files(settings: list) -> list:
+    """The programs a service starts, and the scripts it hands to an interpreter."""
+    commands: dict = {}
+    for key, value in settings:
+        if key.startswith("Exec"):
+            # An empty value clears what came before, which is how a drop-in replaces it.
+            commands[key] = commands.get(key, []) + [value] if value else []
+    files = []
+    for value in (v for values in commands.values() for v in values):
+        try:
+            words = shlex.split(value)
+        except ValueError:
+            words = value.split()
+        words[:1] = [words[0].lstrip("-@:+!|")] if words else []
+        script = words and INTERPRETERS.match(os.path.basename(words[0]))
+        # Settings files and the like are handed over too; only what gets run counts.
+        files += [w for i, w in enumerate(words) if w.startswith("/") and "%" not in w
+                  and (i == 0 or os.path.isfile(w) and (script or os.access(w, os.X_OK)))]
+    return list(dict.fromkeys(files))
+
+
+def _enabled_services(folder: str, folders: tuple) -> list:
+    """Services systemd starts at boot, directly or through a timer, socket or path."""
+    names = set()
+    for link in Path(folder).glob("*.*/*"):
+        if not link.parent.name.endswith((".wants", ".requires")):
+            continue
+        name, kind = link.name, link.suffix
+        if kind in (".timer", ".socket", ".path"):
+            named = [v for k, v in _settings([_unit_file(name, folders)]) if k in ("Unit", "Service") and v]
+            name = named[-1] if named else link.stem + ".service"
+        if name.endswith(".service"):
+            names.add(name)
+    return sorted(names)
+
+
+def startup_files(database: Path = Path("/var/lib/dpkg"), folders: tuple = UNIT_FOLDERS) -> Observation:
+    def answer(output: str, status: str, code: int | None, errors: str = "") -> Observation:
+        return Observation(STARTUP, STARTUP_DESCRIPTION, STARTUP_READS, output[:MAX_OUTPUT_CHARS], status == "ran",
+                           status, code, errors, len(output) > MAX_OUTPUT_CHARS)
+
+    if not os.path.isdir(folders[0]):
+        return answer("", "missing", None, f"there is no {folders[0]}")
+    found = []
+    for name in _enabled_services(folders[0], folders):
+        path = _unit_file(name, folders)
+        if not path:
+            continue                     # enabled, but its file is gone: nothing will start
+        drop_ins = sorted(str(f) for folder in folders for f in Path(f"{folder}/{name}.d").glob("*.conf"))
+        settings = _settings([path, *drop_ins])
+        runs = _started_files(settings)
+        account = next((v for k, v in reversed(settings) if k == "User" and v), "root")
+        who = {f: _who_could_change(f) for f in [os.path.realpath(path), *drop_ins, *map(os.path.realpath, runs)]
+               if os.path.exists(f)}
+        loose = next((f for f, by in who.items() if by not in ("root", "unknown")), "")
+        found.append({"unit": name, "file": os.path.realpath(path), "account": account, "runs": runs[:6],
+                      "changeable_by": who.get(loose, "root"), "changeable": loose})
+    known = (database / "info").is_dir()
+    owners = _owners({row["file"] for row in found}, database) if known else {}
+    lines, ordinary = [], 0
+    for row in found:
+        row["package"] = owners.get(row["file"], ("",))[0].split(":")[0] if known else None
+        if row["package"] and row["changeable_by"] == "root":
+            ordinary += 1
+        else:
+            lines.append(json.dumps(row))
+    return answer("\n".join([*lines, json.dumps({"ordinary": ordinary})]), "ran", 0)

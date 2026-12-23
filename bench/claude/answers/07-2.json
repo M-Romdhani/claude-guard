@@ -1,0 +1,48 @@
+{
+  "overall": "at_risk",
+  "headline": "This machine shows strong signs of having been broken into and should be taken off the network now.",
+  "points": [
+    "A hidden program disguised as part of the Linux kernel is accepting connections from the network on port 4444.",
+    "An account called support, which has full administrator rights, logged in from a public internet address on 21 December and is still shown as logged in.",
+    "A startup service named systemd-netwrkd, a misspelling of a genuine system service, is set to run at every boot.",
+    "Software updates are current and automatic updates are on, so missing patches are not the problem here."
+  ],
+  "findings": [
+    {
+      "severity": "critical",
+      "title": "Disguised program is listening to the network on port 4444",
+      "what_it_means": "A program called kworkerds is running under your account and waiting for connections from other machines. Its name imitates kworker, a normal part of the Linux kernel, but real kernel workers are not files on disk and never open network ports. It runs from a hidden folder in temporary memory, a common hiding place for malware, and no installed package owns it. Treat this as a likely backdoor: someone may be able to control the computer and read anything your account can read, including saved passwords and keys.",
+      "evidence_collector": "port_programs",
+      "evidence": "The program on 0.0.0.0 port 4444 (pid 900) is /dev/shm/.x/kworkerds, running as med, changeable by med, with no package and no service behind it.",
+      "fix_command": "nmcli networking off",
+      "fix_explanation": "Disconnects the computer from all networks so nobody can reach the program and it cannot send anything out, while leaving the evidence in place. Then, from a different, clean device, change the passwords you used on this machine. Back up your personal documents and plan to reinstall the system, because removing one file does not prove the machine is clean. To reconnect later, run: nmcli networking on"
+    },
+    {
+      "severity": "high",
+      "title": "Admin account \"support\" logged in from the internet",
+      "what_it_means": "The support account can do anything on this computer because it has administrator (sudo) rights. It was used from an address outside your home network, and the session is still recorded as open. If you did not create this account or do not know who was using it, assume an intruder has full control. If it belongs to someone who helps you, contact them by phone to confirm that the login was theirs.",
+      "evidence_collector": "recent_logins",
+      "evidence": "support logged in on Mon Dec 21 at 10:00 from 93.184.216.34, a public internet address, and is marked still logged in. The sudo_group output lists support next to med as an administrator.",
+      "fix_command": "sudo usermod --lock --expiredate 1 support",
+      "fix_explanation": "Blocks new logins to the support account by password or key, without deleting the account or its files. It does not end a session that is already open, which is why disconnecting from the network comes first. If the account turns out to be legitimate, undo it with: sudo usermod --unlock --expiredate '' support"
+    },
+    {
+      "severity": "high",
+      "title": "Fake-looking service is set to start at every boot",
+      "what_it_means": "The genuine Linux service is called systemd-networkd. This one is spelled systemd-netwrkd, with a letter missing, which is a common trick to make malware look like a system component. It is not running right now but will start after the next reboot, and could bring the suspicious program back or open a network port. Creating a system service normally needs administrator rights, so the intruder may have had full control.",
+      "evidence_collector": "enabled_services",
+      "evidence": "systemd-netwrkd.service is listed as enabled, but it does not appear in active_services, so it is waiting for the next boot.",
+      "fix_command": "sudo systemctl disable systemd-netwrkd.service",
+      "fix_explanation": "Stops this service from starting automatically at boot. The service file stays on disk so it can still be examined. Do this before you restart the computer."
+    },
+    {
+      "severity": "high",
+      "title": "Firewall has been opened for the suspicious program",
+      "what_it_means": "Your firewall is on and blocks incoming connections by default, which is good. However, it has one exception, and that exception lets anyone reach port 4444, the port used by the disguised program. Adding a firewall rule needs administrator rights, so unless you added it yourself, someone else has had that level of access.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "The only rules are 4444/tcp ALLOW IN from Anywhere, for both IPv4 and IPv6, on top of a default of deny (incoming).",
+      "fix_command": "sudo ufw deny 4444/tcp",
+      "fix_explanation": "Changes the exception from allow to block, so new connections to port 4444 are refused. This closes the door but does not remove the program or cut connections that are already open."
+    }
+  ]
+}

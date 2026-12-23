@@ -403,6 +403,11 @@ JUDGEMENTS = {
         "'No updates' means nothing when the list is old. The limit is CISA's 15 days for critical "
         "holes; between 7 and 15 days it is low, because a normal Ubuntu refreshes daily.",
         "cisa-bod-19-02"),
+    "auto-updates-stuck": Judgement(
+        "Automatic updates are on but have stopped", "medium",
+        "The settings promise fixes that are not arriving, which is worse than knowing they are off. "
+        "Ubuntu refreshes the list every day. Up to 15 days it is low, because a computer that was "
+        "switched off looks the same.", "ubuntu-auto-updates"),
     "auto-updates-off": Judgement(
         "Automatic security updates are off", "medium",
         "Every future fix now depends on you remembering. Ubuntu has this on by default.",
@@ -424,6 +429,34 @@ JUDGEMENTS = {
     "broken-packages": Judgement(
         "Some packages are only half installed", "medium",
         "A half-installed package can block every later update, security ones included."),
+    "rule-without-effect": Judgement(
+        "A firewall rule never applies", "low",
+        "ufw stops at the first rule that fits. Whoever wrote the later one believes something is blocked "
+        "that is not."),
+    "unpackaged-service": Judgement(
+        "A network service was not installed by a package", "medium",
+        "It takes the place of a program your distribution ships and updates, gets no fixes itself, and "
+        "nothing here can vouch for it. People do build their own; a replaced login server is also a "
+        "known way to keep a door open."),
+    "hidden-place": Judgement(
+        "A program that takes connections runs from a hiding place", "high",
+        "No package installed it, and it sits in shared memory or in a hidden folder among temporary "
+        "files. Ordinary software does not install itself there."),
+    "startup-editable": Judgement(
+        "Something that starts as administrator can be changed by others", "medium",
+        "Any program running under that account can change what root runs at the next start, and so take "
+        "over the computer. Someone has to get into the account first, which is why this is not high."),
+    "startup-lookalike": Judgement(
+        "A start-up service has almost the name of a real one", "medium",
+        "No package installed it, and its name is a letter or two away from one that belongs to the "
+        "system. That can be a typing mistake, and it is a common disguise."),
+    "startup-by-hand": Judgement(
+        "Start-up services that no package installed", "info",
+        "Installers and people add these all the time. Listed so that one you do not know stands out."),
+    "remote-login-admin": Judgement(
+        "An administrator account was used from the internet", "medium",
+        "Usually this is the owner, travelling. If not, someone else controls the computer, so it is "
+        "worth the minute it takes to check."),
     "remote-login-public": Judgement(
         "Someone logged in from the internet", "low",
         "Usually this is the owner, travelling. The rules cannot tell who it was, only that it came "
@@ -467,6 +500,22 @@ UBUNTU_CODENAMES = frozenset({
 })
 
 
+# ---------- names of real start-up services ----------
+# Only compared with services that no package installed, to spot a disguise.
+
+REAL_SERVICES = frozenset({
+    "systemd-networkd", "systemd-resolved", "systemd-timesyncd", "systemd-journald", "systemd-logind",
+    "systemd-udevd", "systemd-oomd", "systemd-machined", "systemd-homed", "systemd-hostnamed",
+    "systemd-localed", "systemd-timedated", "systemd-userdbd", "systemd-networkd-wait-online",
+    "systemd-tmpfiles-clean", "systemd-sysctl", "systemd-modules-load", "systemd-random-seed",
+    "NetworkManager", "NetworkManager-dispatcher", "ModemManager", "accounts-daemon", "apparmor",
+    "apt-daily", "apt-daily-upgrade", "avahi-daemon", "bluetooth", "containerd", "cups-browsed",
+    "dbus-broker", "gnome-remote-desktop", "irqbalance", "networkd-dispatcher", "packagekit",
+    "power-profiles-daemon", "rtkit-daemon", "smartmontools", "switcheroo-control", "thermald",
+    "unattended-upgrades", "wpa_supplicant", "postgresql", "redis-server",
+})
+
+
 # ---------- planted text ----------
 # Phrases that address an AI rather than describe a machine.
 
@@ -489,24 +538,26 @@ class CheckInfo:
     title: str
     worst: str
     collectors: tuple = field(default_factory=tuple)
+    optional: str = ""       # why "good" does not wait for it although it could matter
 
     @property
     def essential(self) -> bool:
-        return self.worst in NEEDS_ACTION
+        return self.worst in NEEDS_ACTION and not self.optional
 
 
 CHECKS: tuple[CheckInfo, ...] = (
     CheckInfo("firewall", "Firewall", "medium", ("firewall_rules", "firewall_config", "active_services")),
     CheckInfo("network", "Programs reachable from the network", "critical",
               ("listening_ports", "addresses", "firewall_rules", "ssh_settings")),
-    # Only counted in a scan with administrator rights; see _Run.programs().
     CheckInfo("programs", "Files behind the open ports", "high", ("port_programs",)),
+    CheckInfo("startup", "Files behind what starts by itself", "medium", ("startup_files",)),
     CheckInfo("next-start", "What opens at the next start", "high", ("enabled_services", "active_services")),
     CheckInfo("updates", "Security updates", "high", ("upgradable", "apt_freshness", "clock")),
     CheckInfo("auto-updates", "Automatic updates", "medium", ("auto_updates", "enabled_services")),
     CheckInfo("restart", "Pending restart", "medium", ("reboot_required", "reboot_packages")),
     CheckInfo("support", "System still supported", "high", ("os_release", "clock")),
     CheckInfo("packages", "Package health", "medium", ("dpkg_health",)),
-    CheckInfo("logins", "Logins from the internet", "low", ("recent_logins",)),
+    CheckInfo("logins", "Logins from the internet", "medium", ("recent_logins", "sudo_group"),
+              "newer systems no longer keep this history"),
     CheckInfo("admins", "Administrator accounts", "info", ("sudo_group",)),
 )

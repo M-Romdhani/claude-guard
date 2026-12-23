@@ -1,0 +1,39 @@
+{
+  "overall": "needs_attention",
+  "headline": "This machine is well set up, but one database port is open to your network despite the firewall.",
+  "points": [
+    "A Docker container is offering port 5432 (normally a PostgreSQL database) to your whole network, and Docker's own rules skip past the ufw firewall.",
+    "Remote login (SSH) is set up safely: it accepts keys only, with no passwords and no direct root login.",
+    "The firewall is on and blocks the two development servers on ports 3000 and 8000 from other devices.",
+    "Updates are in good shape: automatic updates are on, the package list is fresh, no security updates are waiting and no reboot is needed."
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "title": "Docker database port 5432 is reachable despite the firewall",
+      "what_it_means": "A Docker container is publishing port 5432, the usual port for a PostgreSQL database, on every network interface. Docker adds its own network rules that are handled before ufw's, so your firewall's 'deny incoming' setting does not protect this port. Any device on the same Wi-Fi can try to connect to it, and only the database's own password stands in the way. Your address is a private home one, so your router normally keeps the wider internet out, but the risk grows if you use this machine on a shared or public Wi-Fi, or if the database has a simple or default password.",
+      "evidence_collector": "listening_ports",
+      "evidence": "The line for 0.0.0.0:5432 is held by docker-proxy. 0.0.0.0 means all interfaces, not just this machine. The ufw rules only allow port 22, but ports published by Docker do not go through those rules.",
+      "fix_command": "sudo iptables -I DOCKER-USER -i wlp2s0 -p tcp -m conntrack --ctorigdstport 5432 --ctdir ORIGINAL -j DROP",
+      "fix_explanation": "Blocks connections to port 5432 that arrive over your Wi-Fi, using the rule list Docker sets aside for this. Programs on this machine can still use the database. The rule is lost at reboot, so for a lasting fix change the container's port setting from 5432:5432 to 127.0.0.1:5432:5432 (in your docker run command or compose file) and recreate the container, keeping its data volume. Skip this if other devices are meant to use the database."
+    },
+    {
+      "severity": "low",
+      "title": "Two development servers are shielded only by the firewall",
+      "what_it_means": "Two programs run from your own account listen on all network interfaces: an app on port 3000 and Python's simple file server on port 8000. The file server has no password and shows the files in the folder it was started from to anyone who can reach it. Your firewall blocks both from other devices right now, so nothing is exposed today, but they would become reachable if the firewall were turned off or a rule were added for them.",
+      "evidence_collector": "port_programs",
+      "evidence": "Port 3000 runs /home/med/app/server.py and port 8000 runs Python's http.server module, both as user med and both on all interfaces. The active ufw rules deny incoming traffic except on port 22.",
+      "fix_command": "",
+      "fix_explanation": "Nothing urgent to do while the firewall is on. Stop the servers when you are finished with them, and next time start the file server with 'python3 -m http.server 8000 --bind 127.0.0.1' so that only this machine can reach it. Set the app on port 3000 to listen on 127.0.0.1 in the same way."
+    },
+    {
+      "severity": "info",
+      "title": "One routine update is waiting (vim)",
+      "what_it_means": "A newer version of the vim text editor is available. It comes from the ordinary updates channel, not the security one, so it is not urgent.",
+      "evidence_collector": "upgradable",
+      "evidence": "vim is the only package listed, and its source is noble-updates rather than noble-security.",
+      "fix_command": "sudo apt install --only-upgrade vim",
+      "fix_explanation": "Updates vim to the newer version when it suits you, without installing anything new you did not already have."
+    }
+  ]
+}

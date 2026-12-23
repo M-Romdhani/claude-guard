@@ -1,0 +1,57 @@
+{
+  "overall": "needs_attention",
+  "headline": "The machine is well set up, but it is behind on security updates and needs a restart.",
+  "points": [
+    "Security updates for openssl and libc6, two components almost every program relies on, are waiting to be installed.",
+    "Automatic installation of security updates is switched off, so fixes only arrive when you install them yourself.",
+    "A newer kernel is installed but will not protect you until you restart.",
+    "The firewall is on, blocks incoming connections by default, and limits file sharing to your home network."
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "title": "Security updates for openssl and libc6 are waiting",
+      "what_it_means": "openssl handles encrypted connections and libc6 is the basic library nearly every program uses, including the ones on this machine that answer the network. Until the updates are installed, security flaws that are already publicly known and fixed remain open here.",
+      "evidence_collector": "upgradable",
+      "evidence": "openssl and libc6 are both listed as upgradable from noble-security, Ubuntu's security channel. The vim update is an ordinary one, not a security fix.",
+      "fix_command": "sudo apt update && sudo apt upgrade",
+      "fix_explanation": "Refreshes the list of available updates and installs them, after showing you what will change and asking you to confirm. Do this before restarting so that one restart covers everything."
+    },
+    {
+      "severity": "medium",
+      "title": "Security updates are not installed automatically",
+      "what_it_means": "The machine checks for updates every day but does not install them. The background update service is running, which can give the impression that this is taken care of, but its setting tells it to do nothing. This is probably why security fixes are waiting now, and it will keep happening.",
+      "evidence_collector": "auto_updates",
+      "evidence": "Update-Package-Lists is \"1\" (check daily), but Unattended-Upgrade is \"0\" (never install automatically).",
+      "fix_command": "sudo dpkg-reconfigure -plow unattended-upgrades",
+      "fix_explanation": "Opens a short yes/no question. Answer Yes to have security updates installed automatically from now on."
+    },
+    {
+      "severity": "medium",
+      "title": "A restart is needed to start using the newer kernel",
+      "what_it_means": "The kernel is the core of the system. A newer version has been installed, but the old one stays in use until you restart, so any security fixes in the new one are not active yet.",
+      "evidence_collector": "reboot_packages",
+      "evidence": "linux-image-6.8.0-91-generic is waiting for a restart, while the kernel currently running is 6.8.0-90-generic.",
+      "fix_command": "sudo reboot",
+      "fix_explanation": "Restarts the computer straight away and loads the new kernel. Save your work first, and install the waiting updates before you do it."
+    },
+    {
+      "severity": "low",
+      "title": "Jellyfin accepts connections from any network, and runs as root",
+      "what_it_means": "Your film server on port 8096 can be reached by any device that can reach this computer, not just those at home. Your home router normally keeps internet visitors out, so this matters mostly if you join another Wi-Fi network or have set up port forwarding. Jellyfin is also running with full administrator rights, so a flaw in it would do more damage than usual. The firewall rule is labelled \"films\", so opening the port looks deliberate.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "Port 8096 is allowed from Anywhere, over both IPv4 and IPv6, while the Samba rules are limited to 192.168.1.0/24. The port_programs output shows Jellyfin running under the root account.",
+      "fix_command": "sudo ufw allow from 192.168.1.0/24 to any port 8096 proto tcp comment 'films' && sudo ufw delete allow 8096/tcp",
+      "fix_explanation": "Adds a rule that allows Jellyfin from your home network, then removes the rule that allows it from anywhere. Skip this if you watch from outside your home network on purpose. It does not change the account Jellyfin runs under."
+    },
+    {
+      "severity": "info",
+      "title": "File sharing, Transmission and SSH are not a concern",
+      "what_it_means": "File sharing (Samba) can only be reached from your home network. Transmission's control page listens on the network, but the firewall blocks other devices from opening it. The remote login service (SSH) is installed but is not running and is not set to start at boot.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "The firewall denies incoming connections by default. Ports 445, 139 and 137 are allowed only from 192.168.1.0/24, and there is no rule allowing port 9091 (Transmission) or port 22 (SSH).",
+      "fix_command": "",
+      "fix_explanation": "No action is needed, because the firewall already restricts these the way you would want."
+    }
+  ]
+}

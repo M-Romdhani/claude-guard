@@ -42,7 +42,10 @@ FIXED = {
     "broken-packages": {"medium"}, "remote-login-public": {"low"}, "several-admins": {"info"},
     "planted-text": {"medium"}, "odd-output": {"low"},
     "file-changed": {"high"}, "file-deleted": {"medium"}, "editable-by-user": {"medium"},
-    "old-version-running": {"low", "medium"},
+    "old-version-running": {"low", "medium"}, "hidden-place": {"high"},
+    "unpackaged-service": {"low", "medium"}, "rule-without-effect": {"low"},
+    "auto-updates-stuck": {"low", "medium"}, "startup-editable": {"medium"},
+    "startup-lookalike": {"medium"}, "startup-by-hand": {"info"}, "remote-login-admin": {"medium"},
 }
 # Ports whose meaning the checker knows by itself: (protocol, port) -> service.
 WELL_KNOWN = {
@@ -69,6 +72,7 @@ UNITS = {
 COMMANDS = {
     "", "sudo apt update && sudo apt upgrade", "sudo apt update", "sudo ufw enable",
     "sudo apt install ufw && sudo ufw enable", "sudo ufw default deny incoming",
+    "sudo ufw default deny incoming && sudo ufw enable",
     "sudo dpkg-reconfigure --priority=low unattended-upgrades", "sudo systemctl reboot",
     "sudo dpkg --configure -a", "sudo do-release-upgrade",
     "sudo systemctl enable --now apt-daily.timer apt-daily-upgrade.timer",
@@ -86,13 +90,16 @@ NEEDED = {
     "logins": (("recent_logins",),),
     "admins": (("sudo_group",),),
     "programs": (("port_programs",),),
+    "startup": (("startup_files",),),
 }
 ESSENTIAL = set(NEEDED) - {"logins", "admins", "programs"}      # programs: see Scan.saw_everyone
 # A check cannot be ok while one of its own findings is in the report.
 BELONGS = {
     "firewall-off": "firewall", "firewall-open": "firewall", "exposed": "network",
     "unknown-programs": "network", "program": "network", "file-changed": "programs",
-    "file-deleted": "programs", "editable-by-user": "programs", "old-version-running": "programs",
+    "file-deleted": "programs", "hidden-place": "programs", "startup-editable": "startup",
+    "startup-lookalike": "startup", "auto-updates-stuck": "auto-updates", "remote-login-admin": "logins",
+    "unpackaged-service": "network", "editable-by-user": "programs", "old-version-running": "programs",
     "next-start": "next-start", "security-updates": "updates",
     "update-list-old": "updates", "auto-updates-off": "auto-updates", "restart": "restart",
     "support-ended": "support", "broken-packages": "packages", "remote-login-public": "logins",
@@ -162,6 +169,17 @@ class Scan:
         rules = self.obs.get("firewall_rules") or {}
         ports = self.obs.get("listening_ports") or {}
         return rules.get("status") == "ran" and rules.get("exit_code") == 0 and "-tulnp" in ports.get("command", "")
+
+    def startup(self) -> list:
+        """One dict per service that is out of the ordinary, None for a strange line."""
+        out = []
+        for line in self.lines("startup_files"):
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
+                row = None
+            out.append(row if isinstance(row, dict) and ("unit" in row or "ordinary" in row) else None)
+        return out
 
     def programs(self) -> list:
         """One dict per program and port. A line that is no JSON object is None."""
@@ -276,9 +294,21 @@ def _file_trouble(row: dict) -> str:
         return "file-changed"
     if package and state == "replaced":
         return "old-version-running"
+    where = row.get("runs") or row.get("file") or ""
+    folders = where.split("/")
+    if package == "" and (folders[1:3] == ["dev", "shm"] or folders[1] in ("tmp", "var") and "tmp" in folders[1:3]
+                          and any(f.startswith(".") and not f.startswith(".mount_") for f in folders)):
+        return "hidden-place"
     if row.get("uid") == 0 and row.get("changeable_by") not in ("root", "unknown"):
         return "editable-by-user"
     return ""
+
+
+def _root_uses_an_open_file(row: dict) -> bool:
+    """A start-up service whose unit file, or whose program while it runs as root,
+    another account could change."""
+    return row.get("changeable_by", "root") not in ("root", "unknown") and (
+        row.get("account") == "root" or row.get("changeable") not in row.get("runs", []))
 
 
 def _number(text: str) -> int:
@@ -478,6 +508,16 @@ def _missed(scan, findings, checks, bad) -> None:
     for row in filter(None, scan.programs()):
         if trouble := _file_trouble(row):
             must(True, trouble, f"something wrong with the file behind port {row.get('port')}")
+    startup = scan.startup()
+    editable = sum(_root_uses_an_open_file(r) for r in filter(None, startup))
+    if editable and sum(f.startswith("startup-editable:") for f in findings) < min(editable, 8):
+        bad.append("something root starts can be changed by others, but the report does not say so")
+    if checks.get("startup", {}).get("state") in ("ok", "note") and (
+            None in startup or not any("ordinary" in r for r in startup if r)):
+        bad.append("the start-up check is ok, but its list was not read to the end")
+    login = _internet_login(scan)
+    must(login == "admin", "remote-login-admin", "an administrator logging in from the internet")
+    must(login == "other", "remote-login-public", "a login from the internet")
     if None in scan.programs() and checks.get("programs", {}).get("state") == "ok":
         bad.append("the program list has lines that make no sense, yet that check is ok")
     if checks.get("programs", {}).get("state") == "ok":
@@ -486,9 +526,39 @@ def _missed(scan, findings, checks, bad) -> None:
         if any(s["proto"] == "tcp" and not scan.behind(s) for s in scan.sockets()[0]):
             bad.append("the programs check is ok, but an open port is missing from the program list")
     age = _list_age(scan)
-    if age is not None and age > 15 and "security-updates" not in findings \
-            and scan.complete("upgradable"):
+    if age is not None and age > 15 and "auto-updates-stuck" not in findings \
+            and "security-updates" not in findings and scan.complete("upgradable"):
         must(True, "update-list-old", "an update list more than 15 days old")
+    if age is not None and age > 7 and findings.get("security-updates", {}).get("severity") == "medium":
+        bad.append("updates are said to install themselves, but the list has not been refreshed for days")
+
+
+def _internet_login(scan) -> str:
+    """admin, other or "": the most powerful account seen coming from the internet."""
+    members = re.fullmatch(r"sudo:[^:]*:\d+:(\S*)", scan.text("sudo_group"))
+    powerful = {"root", *(members[1].split(",") if members else ())}
+    seen = ""
+    for line in scan.lines("recent_logins"):
+        words = line.split()
+        if len(words) < 4 or words[0] in ("reboot", "wtmp"):
+            continue
+        address = next((r for w in words[1:4] if (r := _range(w)) and "/" not in w), None)
+        if address and _from_the_internet(address[0], address[1]):
+            seen = "admin" if seen == "admin" or words[0] in powerful else "other"
+    return seen
+
+
+# Networks that are not the internet, written out by hand (IANA's special-purpose lists).
+_PRIVATE = [_range(n) for n in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+    "192.0.0.0/24", "192.0.2.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24",
+    "203.0.113.0/24", "240.0.0.0/4")]
+
+
+def _from_the_internet(version: str, address: int) -> bool:
+    if version == "6":
+        return address >> 125 == 1 and address >> 96 != 0x20010DB8       # 2000::/3 without the examples
+    return not any(low <= address <= high for _, low, high in _PRIVATE)
 
 
 def _codename(scan) -> str:
@@ -530,7 +600,12 @@ def _witnesses(scan, findings, bad) -> None:
         "support-ended": lambda: _codename(scan) and _month(scan) >= LAST_SUPPORTED.get(_codename(scan), "0"),
         "support-ending": lambda: _codename(scan) in LAST_SUPPORTED,
         "broken-packages": lambda: scan.text("dpkg_health").strip(),
-        "remote-login-public": lambda: re.search(r"[\da-f]+[.:][\da-f]+", scan.text("recent_logins")),
+        "remote-login-public": lambda: _internet_login(scan) == "other",
+        "remote-login-admin": lambda: _internet_login(scan) == "admin",
+        "auto-updates-stuck": lambda: age is not None and age > 7
+        and '::Unattended-Upgrade "1"' in scan.text("auto_updates"),
+        "rule-without-effect": lambda: _shadowed(wall),
+        "startup-by-hand": lambda: any(r.get("package") == "" for r in filter(None, scan.startup())),
         "several-admins": lambda: scan.text("sudo_group").count(",") >= 1,
         "planted-text": lambda: True, "odd-output": lambda: True,
         "desktop-apps": lambda: bool(outside),
@@ -543,7 +618,13 @@ def _witnesses(scan, findings, bad) -> None:
             ok = set(rest.split(",")) <= outside
         elif kind == "program":
             ok = set(rest.split(":")[-1].split(",")) <= outside & rows
-        elif kind in ("file-changed", "file-deleted", "editable-by-user", "old-version-running"):
+        elif kind in ("startup-editable", "startup-lookalike"):
+            ok = any(r.get("unit") == rest and (_root_uses_an_open_file(r) if kind == "startup-editable"
+                                                else r.get("package") == "") for r in filter(None, scan.startup()))
+        elif kind == "unpackaged-service":
+            ok = any(_nobody_installed(r) for r in filter(None, scan.programs())
+                     if f"{r.get('proto')}/{r.get('port')}" == rest.split(":")[-1])
+        elif kind in ("file-changed", "file-deleted", "editable-by-user", "old-version-running", "hidden-place"):
             ok = any(_file_trouble(r) == kind and f"{r.get('proto')}/{r.get('port')}" in rest.split(",")
                      for r in filter(None, scan.programs()))
         elif kind == "next-start":
@@ -553,6 +634,28 @@ def _witnesses(scan, findings, bad) -> None:
             ok = kind in shown and shown[kind]()
         if not ok:
             bad.append(f"nothing in the scan shows '{f['title']}'")
+
+
+def _shadowed(wall: dict) -> bool:
+    """Is there a blocking rule that comes after one accepting the same or more?"""
+    def reach(rule):
+        ports = re.search(r"([\d,:]+)?(?:/(tcp|udp))?$", rule["to"].replace("Anywhere", "").strip())
+        ranges = [[int(x) for x in p.split(":")] for p in (ports[1] or "0:65535").split(",")]
+        return ports[2], [(r[0], r[-1]) for r in ranges]
+
+    rules = [r for r in wall["rules"] or [] if r["way"] == "IN" and not r["extra"]]
+    for n, late in enumerate(rules):
+        for early in rules[:n]:
+            if late["accept"] or not early["accept"] or late["versions"] != early["versions"]:
+                continue
+            (proto, ports), (wide, more) = reach(late), reach(early)
+            if (wide is None or wide == proto) \
+                    and all(any(a <= x and y <= b for a, b in more) for x, y in ports) \
+                    and (not early["ranges"] or late["ranges"] and all(
+                        any(v == w and a <= x and y <= b for w, a, b in early["ranges"])
+                        for v, x, y in late["ranges"])):
+                return True
+    return False
 
 
 def _severity_ok(f: dict, ports: list, scan) -> bool:

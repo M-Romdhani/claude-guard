@@ -1,0 +1,75 @@
+{
+  "overall": "needs_attention",
+  "headline": "This machine is in reasonable shape, but it has a few gaps you should close soon.",
+  "points": [
+    "Security updates for the Linux kernel and the core system library (libc6) are waiting to be installed.",
+    "The list of available updates was last refreshed about 20 days ago, even though automatic updates are switched on.",
+    "A program on port 8080 accepts connections from any device on your network, and the firewall is off.",
+    "No remote login service is running, and the FTP server only answers to this machine itself."
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "title": "Security updates for the kernel and libc6 are not installed",
+      "what_it_means": "Two of the five waiting updates fix security problems in the most basic parts of the system: the Linux kernel, and libc6, a library almost every program uses. Once a fix is published, the weakness it repairs is public knowledge, so running the old version gets riskier with time. A Chrome update is also waiting, and browser updates often contain security fixes too.",
+      "evidence_collector": "upgradable",
+      "evidence": "libc6 and linux-image-generic are both listed as upgradable from noble-security, which is Ubuntu's security channel. google-chrome-stable, vim and gimp also have updates, but not from the security channel.",
+      "fix_command": "sudo apt update && sudo apt upgrade",
+      "fix_explanation": "Refreshes the list of updates, then shows you what will be installed and asks before going ahead. Restart the computer afterwards, because a new kernel only takes effect after a reboot."
+    },
+    {
+      "severity": "medium",
+      "title": "Automatic updates are on but have not refreshed for 20 days",
+      "what_it_means": "Your computer is set to check for updates every day and install security fixes by itself, but the last successful check was about 20 days ago. The computer has been running since 21 December, so a check should have happened by now. Until this works again, you cannot rely on fixes arriving on their own, and there may be newer updates that this scan could not see.",
+      "evidence_collector": "apt_freshness",
+      "evidence": "The last successful update stamp is 1796272000 and the current time is 1798000000, a gap of 1,728,000 seconds, or 20 days. The automatic update settings are both \"1\" (daily) and the update timers are enabled, so the settings are right but the job is not succeeding.",
+      "fix_command": "journalctl -u apt-daily.service -u apt-daily-upgrade.service -n 50 --no-pager",
+      "fix_explanation": "Only shows the latest messages from the automatic update jobs, so you can see why they are failing or not running. It changes nothing. If a manual update works and the date is still old a day or two later, these messages are the place to look."
+    },
+    {
+      "severity": "medium",
+      "title": "A program on port 8080 is open to your whole network",
+      "what_it_means": "A server program is accepting connections from any device that can reach this computer, not just from the computer itself. Port 8080 is typically used for web apps and developer tools, which are often not built to face other devices. The scan cannot tell what this one does or whether it asks for a password. If you do not recognise it, find out what it is.",
+      "evidence_collector": "listening_ports",
+      "evidence": "The line \"*:8080\" with process \"node\" means it listens on every network address. The port_programs data says it is /usr/bin/server from the package \"server\", run by server.service under a limited account named \"service\". The file is unmodified and only root can change it, so nothing suggests tampering.",
+      "fix_command": "systemctl status server.service --no-pager",
+      "fix_explanation": "Shows what this service is and whether it is running, without changing anything. If you do not need it, stop it. If you only use it on this computer, set it to listen on 127.0.0.1 in its own settings."
+    },
+    {
+      "severity": "medium",
+      "title": "The firewall is off",
+      "what_it_means": "A firewall blocks incoming connections you did not ask for. With it off, any program that opens a port is immediately reachable by other devices on the same network. At home your router normally shields you from the internet, but on public or shared Wi-Fi there is no such protection. Right now this leaves port 8080 and Syncthing reachable.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "ufw reports \"Status: inactive\". Its configuration also has ENABLED=no and an incoming default of ACCEPT, so simply switching it on would still let everything in. The incoming default has to be changed to deny as well.",
+      "fix_command": "sudo ufw default deny incoming && sudo ufw enable",
+      "fix_explanation": "Sets the firewall to refuse unrequested incoming connections, then turns it on now and at every boot. Your browsing and other outgoing connections keep working. If you want other devices to connect directly to Syncthing, run \"sudo ufw allow 22000/tcp\" afterwards."
+    },
+    {
+      "severity": "info",
+      "title": "Syncthing is reachable from the network, which is normal",
+      "what_it_means": "Syncthing keeps files in step between your devices, so it needs to accept connections from them. It encrypts its traffic and only exchanges files with devices you have approved. This is fine if you set it up yourself.",
+      "evidence_collector": "listening_ports",
+      "evidence": "syncthing listens on 0.0.0.0:22000, its standard port. The program is an unmodified file from the distribution's package and runs under your own account.",
+      "fix_command": "",
+      "fix_explanation": "No action is needed if you use Syncthing. If you do not remember installing it, remove it."
+    },
+    {
+      "severity": "info",
+      "title": "An FTP server is running, but only this computer can reach it",
+      "what_it_means": "FTP is an old way of transferring files that sends passwords without encryption, so it would be a concern if other devices could connect. Here it only accepts connections from this computer itself, so it is not exposed. It does start at every boot, so it is worth turning off if you never use it.",
+      "evidence_collector": "listening_ports",
+      "evidence": "vsftpd listens on [::1]:21, and ::1 is the address a computer uses to talk to itself. vsftpd.service is also in the list of services that start at boot.",
+      "fix_command": "",
+      "fix_explanation": "No action is needed, because it cannot be reached from the network. If you do not use it, \"sudo systemctl disable --now vsftpd.service\" stops it and keeps it from starting again."
+    },
+    {
+      "severity": "info",
+      "title": "No account is in the sudo group",
+      "what_it_means": "On Ubuntu, the people allowed to run administrator commands are normally members of a group called sudo. Here the group is empty. This is not a weakness, but the commands above that start with \"sudo\" may be refused for your account unless you were given that right in another way.",
+      "evidence_collector": "sudo_group",
+      "evidence": "The line \"sudo:x:27:\" has nothing after the last colon, which is where member names would appear.",
+      "fix_command": "",
+      "fix_explanation": "No action is needed for security. If sudo refuses your password, use whichever administrator account this computer has to run the commands."
+    }
+  ]
+}

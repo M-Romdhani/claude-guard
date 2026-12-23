@@ -65,9 +65,15 @@ def page() -> str:
             "and that alone does not change the verdict.", "",
             "| Check | Worst it can raise | Needed for \"good\" | Reads |", "|---|---|---|---|"]
     for c in k.CHECKS:
-        out.append(f"| {c.title} | {c.worst} | {'yes' if c.essential else 'no'} | "
+        out.append(f"| {c.title} | {c.worst} | {_needed(c)} | "
                    + ", ".join(f"`{n}`" for n in c.collectors) + " |")
     return "\n".join(out) + "\n"
+
+
+def _needed(c) -> str:
+    if c.id == "programs":
+        return "in a full scan"
+    return "yes" if c.essential else f"no: {c.optional}" if c.optional else "no"
 
 
 def _ranges(ports: list) -> str:
