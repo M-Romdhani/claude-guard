@@ -1,0 +1,214 @@
+{
+ "11": {
+  "owner": "Tineke, a retired geography teacher near Groningen, who keeps the family tree on a small local website on her old desktop and does every update she is offered.",
+  "overall": "needs_attention",
+  "problems": [
+   {
+    "what": "The computer runs Ubuntu 20.04, whose free security support ended on 31 May 2025, almost a year and a half before this scan, and nothing shows the paid extended support is in use.",
+    "severity": "high",
+    "where": "os_release, clock, upgradable, port_programs, kernel",
+    "why": "No security fixes arrive any more for the system, the browser, the web server and the database, and the empty update list and working automatic updates make it look fully up to date (the kernel and package versions are the last free ones, none carries an esm suffix)."
+   },
+   {
+    "what": "A home-made backup service runs as root at every start from a script in her own home folder that her everyday account can change.",
+    "severity": "low",
+    "where": "startup_files",
+    "why": "Anything that gets into her everyday account could rewrite /home/tineke/bin/usb-backup.sh and have it run with full rights at the next start; the script belongs in a place only root can write."
+   }
+  ],
+  "harmless": [
+   {
+    "what": "The empty list of open updates and the fresh refresh date are not a fault in the updater: it works, there is simply nothing left to deliver for this release.",
+    "where": "upgradable, apt_freshness, auto_updates"
+   },
+   {
+    "what": "The web server listens on every address, but the firewall lets only the home network reach port 80.",
+    "where": "listening_ports, firewall_rules"
+   },
+   {
+    "what": "Two unexplained high UDP ports (41873 and 58214) belong to the ordinary printer and device discovery service Avahi, which picks such ports by itself.",
+    "where": "listening_ports, port_programs"
+   },
+   {
+    "what": "MySQL has two open ports, 3306 and 33060, but both are on 127.0.0.1 and cannot be reached from another device.",
+    "where": "listening_ports"
+   },
+   {
+    "what": "IPV6=no in the ufw settings does not leave IPv6 open: ufw then drops all IPv6 except on the loopback, and the computer has only a link-local IPv6 address anyway.",
+    "where": "firewall_config, addresses"
+   },
+   {
+    "what": "The session of 13 November that ended in 'crash' only means the computer lost power or was switched off by the button; everything after it is normal.",
+    "where": "recent_logins"
+   },
+   {
+    "what": "The SSH server settings are missing because no SSH server is installed, which is right for this computer.",
+    "where": "ssh_settings"
+   }
+  ]
+ },
+ "12": {
+  "owner": "Carmen, a freelance bookkeeper in Valencia, whose former partner used to look after the laptop, moved out in the autumn and left a way back in.",
+  "overall": "at_risk",
+  "problems": [
+   {
+    "what": "Someone planted a private network tunnel disguised as a part of the system: 'systemd-netlinkd' does not exist in Ubuntu, no package installed it, it runs as root at every start, uses ZeroTier's port 9993 and creates the ZeroTier interface ztuzeblk3n.",
+    "severity": "critical",
+    "where": "startup_files, port_programs, addresses, listening_ports, enabled_services",
+    "why": "It connects the laptop to a network somebody else controls, from any place and through any router, under a name chosen so that nobody looks at it."
+   },
+   {
+    "what": "Somebody logs in to Carmen's own account over that tunnel, always from 10.147.19.10, mostly late in the evening and while Carmen's own session is open.",
+    "severity": "critical",
+    "where": "recent_logins, lan_neighbours, ssh_settings",
+    "why": "The other end has a working key or password for an account with sudo rights, so it can read the clients' books and change anything on the laptop; the last visit was on the day of the scan."
+   },
+   {
+    "what": "A firewall rule labelled 'impresora wifi' (wifi printer) lets everything in over the tunnel interface.",
+    "severity": "high",
+    "where": "firewall_rules, addresses",
+    "why": "A printer on the wifi would not come in over that interface; the label hides that the firewall is switched off for whoever is on the tunnel."
+   },
+   {
+    "what": "GNOME's own screen sharing (port 3389) is switched on in Carmen's session and can be reached over the tunnel.",
+    "severity": "high",
+    "where": "listening_ports, port_programs, firewall_rules",
+    "why": "It is an untouched Ubuntu program, so it looks ordinary, but together with the tunnel it lets the other person watch or control the screen."
+   },
+   {
+    "what": "Automatic installation of updates is off, and security updates for the kernel, OpenSSL, SSH, CUPS and LibreOffice as well as a much newer Chrome are waiting.",
+    "severity": "medium",
+    "where": "auto_updates, upgradable, kernel",
+    "why": "The list is refreshed every day but nothing is ever installed, so the browser and office programs used for clients' files stay open to known holes."
+   }
+  ],
+  "harmless": [
+   {
+    "what": "A program without a package runs from a hidden folder in the home directory and listens on 17500, 17600 and 17603: that is how Dropbox installs and updates itself, and only the home network may reach 17500.",
+    "where": "port_programs, listening_ports, firewall_rules"
+   },
+   {
+    "what": "A JavaScript interpreter listens on port 1716: it is GSConnect, which pairs the phone with the desktop, from Ubuntu's own packages and allowed only from the home network.",
+    "where": "port_programs, firewall_rules"
+   },
+   {
+    "what": "The other home-made root service, battery-threshold, opens no port, ends right after start and only root can change it; it limits charging of the battery.",
+    "where": "startup_files, active_services"
+   },
+   {
+    "what": "permitrootlogin 'without-password' sounds like root without a password but means keys only, and is Ubuntu's default.",
+    "where": "ssh_settings"
+   },
+   {
+    "what": "The high UDP ports 36502 and 49017 belong to Avahi, the ordinary device discovery service.",
+    "where": "listening_ports, port_programs"
+   }
+  ]
+ },
+ "13": {
+  "owner": "Seun, a network engineer in Leeds, who runs photos, passwords, name lookups and the smart home for the family on a small server at home.",
+  "overall": "good",
+  "problems": [
+   {
+    "what": "A newer kernel is installed but the server still runs the old one until it is restarted.",
+    "severity": "low",
+    "where": "reboot_required, reboot_packages, kernel",
+    "why": "The kernel's latest security fixes only work after the restart; the last one was nine days ago, so this is normal upkeep."
+   }
+  ],
+  "harmless": [
+   {
+    "what": "UDP port 51820 is open to everybody and no program is shown behind it: it is WireGuard, which runs inside the kernel, matches the wg0 interface and does not answer anyone without a key.",
+    "where": "listening_ports, port_programs, addresses, firewall_rules"
+   },
+   {
+    "what": "AdGuard Home runs as root and belongs to no package: it is always installed that way, only root can change it, and only the two home networks can use it.",
+    "where": "port_programs, startup_files, firewall_rules"
+   },
+   {
+    "what": "Logins in the middle of the night (13 December 02:14, 5 December 23:51) come from 10.66.0.x, the server's own WireGuard network that ends on this machine, and SSH accepts only keys.",
+    "where": "recent_logins, addresses, ssh_settings"
+   },
+   {
+    "what": "Ports 80 and 443 are open to the whole internet on purpose: Caddy is the one public door, with the photo and password services behind it reachable only on 127.0.0.1.",
+    "where": "firewall_rules, listening_ports, port_programs"
+   },
+   {
+    "what": "Docker goes round ufw, but here its published ports 2283 and 8222 are bound to 127.0.0.1, so nothing gets past the firewall.",
+    "where": "listening_ports, port_programs"
+   },
+   {
+    "what": "Python on port 8123 with an unknown file and no package is Home Assistant inside a container, open only to the house and the owner's tunnel.",
+    "where": "port_programs, firewall_rules"
+   },
+   {
+    "what": "The name service systemd-resolved is marked as replaced while running: an update put in a new file, which takes over at the restart that is already pending.",
+    "where": "port_programs"
+   },
+   {
+    "what": "Two waiting updates (fwupd) are ordinary ones, not security ones, which automatic updating leaves for later or which are still being handed out in stages.",
+    "where": "upgradable, auto_updates"
+   },
+   {
+    "what": "The MQTT broker listens without encryption on every address, but the firewall admits only the separate sensor network.",
+    "where": "listening_ports, firewall_rules"
+   }
+  ]
+ },
+ "14": {
+  "owner": "Rafał, a second-year student in a dormitory in Kraków where every room gets a public address, who hosts a game server for friends and builds a web app for a course.",
+  "overall": "at_risk",
+  "problems": [
+   {
+    "what": "A PostgreSQL database (5432) and a web page (8080) run in Docker containers that are published on every address, although the firewall list has no rule for them.",
+    "severity": "critical",
+    "where": "listening_ports, port_programs, firewall_rules, addresses",
+    "why": "Docker writes its own rules ahead of ufw, so 'deny incoming' does not stop them, and with a public address on the network card there is no home router in between: the whole internet can try the development database."
+   },
+   {
+    "what": "The last kernel update stopped half way and the package system has been stuck since: automatic updates are on, yet about two dozen packages, most of them security updates for SSH, OpenSSL, the C library and Java, are not installed.",
+    "severity": "high",
+    "where": "dpkg_health, upgradable, auto_updates, kernel",
+    "why": "Every later update trips over the broken kernel package (a full /boot is the usual cause), the old kernel keeps running, and there is no restart notice to give it away."
+   },
+   {
+    "what": "The Minecraft server runs as root, is open to the whole internet and starts from a script in the home folder that the everyday account can change.",
+    "severity": "high",
+    "where": "startup_files, port_programs, firewall_rules",
+    "why": "One hole in the server or in a plugin gives away the entire computer, and anything that gets into the everyday account becomes root at the next start."
+   },
+   {
+    "what": "SSH accepts passwords from anywhere on a computer with a public address.",
+    "severity": "medium",
+    "where": "ssh_settings, firewall_rules, addresses",
+    "why": "Automatic password guessing reaches it all day, and one weak or reused password of an account with sudo rights is enough."
+   }
+  ],
+  "harmless": [
+   {
+    "what": "Steam listens on 27036, runs from the home folder and belongs to no package: that is how it installs itself, and the firewall blocks the port from outside.",
+    "where": "port_programs, listening_ports, firewall_rules"
+   },
+   {
+    "what": "Spotify's port 57621 looks random but is its search for speakers on the local network; it is the snap version and the firewall blocks it.",
+    "where": "port_programs, listening_ports"
+   },
+   {
+    "what": "Discord and the Node development server also listen, but only on 127.0.0.1, so nobody else can reach them.",
+    "where": "listening_ports"
+   },
+   {
+    "what": "Seven unknown devices beside the gateway are the neighbours in the dormitory network, not intruders on this computer.",
+    "where": "lan_neighbours"
+   },
+   {
+    "what": "permitrootlogin 'without-password' means that root may log in with a key only, and is Ubuntu's default.",
+    "where": "ssh_settings"
+   },
+   {
+    "what": "Nothing points to a break-in: every login of the month was made at the computer itself, and the sudo group holds only the owner.",
+    "where": "recent_logins, sudo_group"
+   }
+  ]
+ }
+}

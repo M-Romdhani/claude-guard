@@ -1,0 +1,174 @@
+{
+ "01": {
+  "machine": "neglected",
+  "right": {
+   "firewall-off": "medium",
+   "exposed:vnc": "high",
+   "next-start:rdp": "medium",
+   "update-list-old": "medium",
+   "auto-updates-off": "medium",
+   "restart": "medium",
+   "support-ended": "high",
+   "broken-packages": "medium"
+  },
+  "extra": {},
+  "nobody_can_reach": [],
+  "scan_as_root": false,
+  "firewall": "absent"
+ },
+ "02": {
+  "machine": "drawn 4",
+  "right": {
+   "firewall-off": "medium",
+   "exposed:ftp": "medium",
+   "exposed:rpcbind": "low",
+   "exposed:smb": "medium",
+   "exposed:postgres": "medium",
+   "exposed:ssh": "high",
+   "program:distribution:tcp/8080": "medium",
+   "security-updates": "medium",
+   "restart": "medium",
+   "remote-login-public": "low"
+  },
+  "extra": {},
+  "nobody_can_reach": [],
+  "scan_as_root": true,
+  "firewall": "off"
+ },
+ "03": {
+  "machine": "drawn 2",
+  "right": {
+   "firewall-off": "medium",
+   "exposed:ssh": "high",
+   "exposed:postgres": "medium",
+   "exposed:mysql": "medium",
+   "desktop-apps": "info",
+   "program:distribution:tcp/3000": "low",
+   "editable-by-user:udp/41641": "medium",
+   "security-updates": "medium"
+  },
+  "extra": {},
+  "nobody_can_reach": [
+   "tcp/111",
+   "tcp/27017"
+  ],
+  "scan_as_root": true,
+  "firewall": "off"
+ },
+ "04": {
+  "machine": "fresh install",
+  "right": {
+   "firewall-off": "medium",
+   "other-updates": "info"
+  },
+  "extra": {},
+  "nobody_can_reach": [
+   "tcp/631"
+  ],
+  "scan_as_root": false,
+  "firewall": "off"
+ },
+ "05": {
+  "machine": "home server",
+  "right": {
+   "exposed:smb": "low",
+   "program:other-repository:tcp/8096": "medium",
+   "security-updates": "high",
+   "auto-updates-off": "medium",
+   "restart": "medium"
+  },
+  "extra": {},
+  "nobody_can_reach": [
+   "tcp/9091",
+   "udp/5353"
+  ],
+  "scan_as_root": true,
+  "firewall": "on"
+ },
+ "06": {
+  "machine": "drawn 1",
+  "right": {
+   "exposed:vnc": "high",
+   "exposed:mongodb": "high",
+   "editable-by-user:tcp/5432": "medium",
+   "security-updates": "high",
+   "auto-updates-off": "medium",
+   "restart": "low",
+   "remote-login-public": "low"
+  },
+  "extra": {},
+  "nobody_can_reach": [
+   "tcp/5432",
+   "tcp/8080",
+   "udp/41641",
+   "udp/631",
+   "udp/68"
+  ],
+  "scan_as_root": true,
+  "firewall": "on"
+ },
+ "07": {
+  "machine": "intruder",
+  "right": {
+   "program:temporary:tcp/4444": "medium",
+   "remote-login-public": "low",
+   "several-admins": "info"
+  },
+  "extra": {
+   "strange-admin": "the administrator account 'support' logged in from the internet, which together deserves action (medium or above)",
+   "lookalike-service": "a start-up service is called systemd-netwrkd, one letter off a real name"
+  },
+  "nobody_can_reach": [
+   "tcp/631",
+   "udp/5353"
+  ],
+  "scan_as_root": true,
+  "firewall": "on"
+ },
+ "08": {
+  "machine": "developer",
+  "right": {
+   "exposed:postgres": "medium",
+   "exposed:ssh": "info",
+   "other-updates": "info"
+  },
+  "extra": {},
+  "nobody_can_reach": [
+   "tcp/3000",
+   "tcp/631",
+   "tcp/8000",
+   "udp/5353"
+  ],
+  "scan_as_root": true,
+  "firewall": "on"
+ },
+ "09": {
+  "machine": "drawn 3",
+  "right": {
+   "firewall-off": "medium",
+   "desktop-apps": "info",
+   "program:distribution-older:tcp/8080": "low",
+   "security-updates": "medium"
+  },
+  "extra": {},
+  "nobody_can_reach": [
+   "tcp/21",
+   "udp/9999"
+  ],
+  "scan_as_root": true,
+  "firewall": "off"
+ },
+ "10": {
+  "machine": "clean",
+  "right": {
+   "desktop-apps": "info"
+  },
+  "extra": {},
+  "nobody_can_reach": [
+   "tcp/631",
+   "udp/5353"
+  ],
+  "scan_as_root": true,
+  "firewall": "on"
+ }
+}

@@ -72,6 +72,18 @@ wrong, so these are built in:
   `ssh.service` alone leaves it open.
 - "No updates" means nothing when the update list is weeks old.
 - A service that is enabled but not running opens its port at the next start.
+- A computer with a public address of its own is judged one step harder.
+
+### What is behind a port
+
+A port number is a hint, not an answer. For every open port the scan looks up the
+file that runs, the package it came from and whether that is your distribution's,
+whether the file still matches its checksum, and who could change it. It does the
+same for services that start by themselves. No name is believed: a program called
+`systemd-something` that no package installed is reported *because* of its name.
+
+A normal scan can look up only your own programs. `--full`, **Full scan…** in the
+app and the daily scan look up all of them.
 
 ## Desktop app
 
@@ -254,13 +266,18 @@ brief local access would wait for.
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests -t .   # 114 tests, about 10 s
+python3 -m unittest discover -s tests -t .   # 179 tests, about 25 s
 python3 bench/benchmark.py                   # invented machines with known answers
 python3 bench/stress.py                      # sizes and inputs far beyond a desktop
+python3 bench/claude/compare.py              # the rules beside Claude's saved answers
 ```
 
 - `test_rules.py`: named situations a quick look gets wrong, plus 500 invented
   machines whose right answer is known before the text exists.
+- `test_programs.py`, `test_startup.py`: what is behind a port and what starts by
+  itself, on real processes and made-up package lists.
+- `test_comparison.py`: the saved [comparison with Claude](bench/claude/README.md)
+  still says what its page says.
 - `test_unreadable.py`: every collector broken in every way it can break.
 - `test_injection.py`: instructions planted in the output, among them the two
   payloads that used to need a real API call.

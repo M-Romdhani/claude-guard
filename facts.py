@@ -20,8 +20,9 @@ reach the report go through safe_name() first.
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from collectors import Observation
@@ -64,6 +65,43 @@ class Socket:
 
 
 @dataclass(frozen=True)
+class Program:
+    """The program behind a port, as far as this computer can tell."""
+    seen: bool = False
+    account: str = ""
+    uid: int = -1
+    file: str = ""
+    runs: str | None = None        # for an interpreter: its script, or "" when not visible
+    unit: str = ""
+    inside: str = ""
+    state: str = ""
+    changeable_by: str = "unknown"
+    package: str | None = None     # "" = no package installed it; None = not looked up
+    version: str = ""
+    about: str = ""
+    origin: str = ""
+    intact: bool | None = None
+    intact_now: bool | None = None
+
+    @property
+    def subject(self) -> str:
+        """The file that matters: the script, if an interpreter runs one."""
+        return self.runs or self.file
+
+
+@dataclass(frozen=True)
+class Startup:
+    """A service that starts by itself and is out of the ordinary."""
+    unit: str
+    file: str
+    account: str
+    runs: tuple
+    changeable_by: str
+    changeable: str
+    package: str | None
+
+
+@dataclass(frozen=True)
 class FirewallRule:
     action: str              # allow | deny | skip
     families: tuple
@@ -73,6 +111,7 @@ class FirewallRule:
     narrow: bool             # also tied to an interface, a local address or a source port
     understood: bool
     line: int
+    on: str = ""             # tied to nothing but this interface, which exists here
 
 
 @dataclass
@@ -94,6 +133,19 @@ def safe_name(text: str) -> str:
     """A name from the machine, or a placeholder. The only way scan text enters
     a sentence in the report."""
     return text if _NAME.match(text) else "(unprintable name)"
+
+
+_PATH = re.compile(r"/[A-Za-z0-9 _.@:+,=~/\\-]{0,159}\Z")
+_SENTENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.,:;'+/()&-]{2,99}\Z")
+
+
+def safe_path(text: str) -> str:
+    return text if _PATH.match(text) else "(a path with unusual characters)"
+
+
+def safe_sentence(text: str) -> str:
+    """A package's description of itself, or "" when it is anything but plain."""
+    return text if _SENTENCE.match(text) and not _PLANTED.search(text) else ""
 
 
 @dataclass
@@ -194,8 +246,41 @@ def read_interfaces(raw: Raw) -> Fact:
     return _finish(found, odd, raw)
 
 
+def read_networks(raw: Raw) -> list:
+    """(network, interface name) of every address that has one"""
+    out = []
+    for line in raw.lines if raw.ran else []:
+        parts = line[:MAX_LINE].split()
+        for item in parts[2:]:
+            if "/" in item and (network := _network(item)):
+                out.append((network, parts[0].split("@")[0]))
+    return out
+
+
+# Addresses set aside for examples. They stand for public ones wherever they turn up.
+_EXAMPLES = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
+
+
+def is_public(address: str) -> bool:
+    """An IPv4 address that the whole internet can send to."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return ip.version == 4 and (ip.is_global or any(ip in n for n in _EXAMPLES))
+
+
+def from_the_internet(address: str) -> bool:
+    ip = ipaddress.ip_address(address)
+    return is_public(address) or ip.version == 6 and (ip.is_global or ip in ipaddress.ip_network("2001:db8::/32"))
+
+
 _VIRTUAL = re.compile("(?:" + "|".join(VIRTUAL_INTERFACES) + r")\Z")
 _PROGRAM = re.compile(r'\("([^"]{1,64})",pid=\d+,fd=\d+\)')
+
+
+def is_virtual(interface: str) -> bool:
+    return bool(_VIRTUAL.match(interface))
 
 
 def _scope(address: str, interface: str, interfaces: dict) -> tuple[str, tuple]:
@@ -255,6 +340,75 @@ def read_sockets(raw: Raw, interfaces: Fact) -> Fact:
     fact = _finish(found, odd, raw)
     if fact.known and raw.exit_code != 0:
         fact.state, fact.why = PARTIAL, "the command stopped with an error"
+    return fact
+
+
+_PROGRAM_FIELDS = {
+    "proto": str, "address": str, "port": int, "account": str, "seen": bool, "pid": int, "uid": int,
+    "file": str, "runs": str, "unit": str, "inside": str, "state": str, "changeable_by": str,
+    "package": str, "version": str, "about": str, "origin": str,
+}
+_ORIGINS = ("", "distribution", "distribution, another version", "no repository", "another repository")
+
+
+def _program(line: str) -> tuple | None:
+    """((proto, address, port), Program) from one line, or None if it does not fit."""
+    try:
+        d = json.loads(line)
+        ip = ipaddress.ip_address(d["address"])
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return None
+    if any(type(value) is not _PROGRAM_FIELDS.get(key) for key, value in d.items()
+           if key not in ("intact", "intact_now")):
+        return None
+    if any(d.get(key) not in (True, False, None) for key in ("intact", "intact_now")) \
+            or d.get("proto") not in ("tcp", "udp") or not 0 < d.get("port", 0) < 65536 \
+            or not {"account", "seen"} <= set(d) \
+            or d["seen"] and (not {"uid", "file", "state", "changeable_by"} <= set(d)
+                              or d["state"] not in ("same", "replaced", "deleted", "elsewhere")
+                              or d.get("origin", "") not in _ORIGINS or not d["file"]):
+        return None
+    keep = {key: d[key] for key in Program.__dataclass_fields__ if key in d}
+    return (d["proto"], str(ip), d["port"]), Program(**keep)
+
+
+def read_programs(raw: Raw) -> Fact:
+    """(proto, address, port) -> the programs holding it"""
+    if not raw.ran or raw.exit_code != 0:
+        return _unknown(raw.why or "the programs behind the ports could not be looked up")
+    found: dict = {}
+    odd = []
+    for n, line in enumerate(raw.lines, 1):
+        entry = _program(line) if len(line) <= 4 * MAX_LINE else None
+        if entry is None:
+            odd.append(n)
+        else:
+            found.setdefault(entry[0], []).append(entry[1])
+    return _finish(found, odd, raw)
+
+
+def read_startup(raw: Raw) -> Fact:
+    """list of Startup. The count of ordinary services at the end shows it is whole."""
+    if not raw.ran or raw.exit_code != 0:
+        return _unknown(raw.why or "what starts by itself could not be looked up")
+    found, odd, ended = [], [], False
+    for n, line in enumerate(raw.lines, 1):
+        try:
+            d = json.loads(line) if len(line) <= 4 * MAX_LINE else None
+        except (ValueError, RecursionError):
+            d = None
+        if isinstance(d, dict) and set(d) == {"ordinary"} and type(d["ordinary"]) is int:
+            ended = True
+        elif isinstance(d, dict) and set(d) == {*Startup.__dataclass_fields__} \
+                and isinstance(d["runs"], list) and (d["package"] is None or isinstance(d["package"], str)) \
+                and all(isinstance(d[key], str) for key in ("unit", "file", "account", "changeable_by", "changeable")) \
+                and all(isinstance(f, str) for f in d["runs"]):
+            found.append(Startup(**{**d, "runs": tuple(d["runs"])}))
+        else:
+            odd.append(n)
+    fact = _finish(found, odd, raw)
+    if fact.known and not ended:
+        return Fact(PARTIAL, found, "the end of the list is missing")
     return fact
 
 
@@ -321,11 +475,15 @@ def _ufw_rule(line: str, n: int) -> FirewallRule | None:
                   target["interface"], origin["interface"]))
     proto = target["proto"] or origin["proto"]
     return FirewallRule(action, families, (proto,) if proto else (), target["ports"],
-                        source, narrow, True, n)
+                        source, narrow, True, n,
+                        (target["interface"] or origin["interface"] or "") if not (
+                            target["network"] and target["network"].prefixlen or origin["ports"]
+                            or target["interface"] and origin["interface"]) else "")
 
 
-def read_firewall(live: Raw, config: Raw, active: Fact) -> Fact:
+def read_firewall(live: Raw, config: Raw, active: Fact, interfaces: Fact) -> Fact:
     result, odd = Firewall(), []
+    here = set(interfaces.value.values()) if interfaces.usable else set()
 
     if active.usable:
         result.others = tuple(u for u in ("firewalld", "nftables")
@@ -361,6 +519,8 @@ def read_firewall(live: Raw, config: Raw, active: Fact) -> Fact:
                 in_table = True
             else:
                 rule = _ufw_rule(text, n) if in_table and len(line) <= MAX_LINE else None
+                if rule and rule.on and rule.on not in here:
+                    rule = replace(rule, on="")          # a rule for a cable that is not there
                 if rule is None:
                     odd.append(n)
                 else:
@@ -419,6 +579,16 @@ def read_updates(raw: Raw) -> Fact:
     if not raw.lines and "stable CLI interface" not in raw.errors:
         return _unknown("the list of updates came back empty, without apt's usual first line")
     return _finish(found, odd, raw)
+
+
+def read_extended(raw: Raw, programs: Fact) -> bool:
+    """Is Ubuntu Pro at work? Its repositories are named -infra-security and
+    -apps-security, and apt only lists them on a computer that is signed up.
+    A package that came from there has "esm" in its version."""
+    listed = any(s.endswith(("-infra-security", "-apps-security")) for line in raw.lines
+                 if (match := _UPDATE.match(line[:MAX_LINE].strip())) for s in match["suites"].split(","))
+    return listed or any(p.origin.startswith("distribution") and re.search(r"[+~]esm\d", p.version)
+                         for group in (programs.value if programs.usable else {}).values() for p in group)
 
 
 def read_refreshed(raw: Raw) -> Fact:
@@ -527,7 +697,7 @@ def read_active(raw: Raw) -> Fact:
 
 
 def read_logins(raw: Raw) -> Fact:
-    """list of (account, address) for logins that came over a network"""
+    """list of (account, address, still open) for logins that came over a network"""
     if not raw.ran or raw.exit_code != 0:
         return _unknown(raw.why or "the login history was not readable")
     found, odd = [], []
@@ -546,7 +716,7 @@ def read_logins(raw: Raw) -> Fact:
             # The older collector ran `last` without addresses.
             odd.append(n) if not raw.old else None
         elif not address.is_unspecified:
-            found.append((safe_name(parts[0]), str(address)))
+            found.append((safe_name(parts[0]), str(address), "still logged in" in line))
     if raw.old:
         return Fact(PARTIAL, found, "the older helper does not record addresses")
     return _finish(found, odd, raw)
@@ -585,10 +755,12 @@ def find_planted_text(observations: list) -> list:
 class Machine:
     clock: Fact
     interfaces: Fact
+    networks: list             # (network, interface name)
     sockets: Fact
     firewall: Fact
     ssh: Fact
     updates: Fact
+    extended: bool             # signs of Ubuntu Pro's extended security updates
     refreshed: Fact
     restart: Fact
     restart_packages: Fact
@@ -599,6 +771,9 @@ class Machine:
     active: Fact
     logins: Fact
     release: Fact
+    startup: Fact
+    programs: Fact
+    full_view: bool            # could the programs of every account be looked at?
     timers_listed: bool
     ports_by_root: bool
     planted: list
@@ -623,15 +798,18 @@ def read_machine(observations: list) -> Machine:
 
     interfaces = read_interfaces(raw("addresses"))
     active = read_active(raw("active_services"))
+    programs = read_programs(raw("port_programs"))
     enabled_obs, ports_obs = by_name.get("enabled_services"), by_name.get("listening_ports")
     package = r"([a-z0-9][a-z0-9+.\-]{0,127})\s*\Z"
     return Machine(
         clock=read_clock(raw("clock")),
         interfaces=interfaces,
+        networks=read_networks(raw("addresses")),
         sockets=read_sockets(raw("listening_ports"), interfaces),
-        firewall=read_firewall(raw("firewall_rules"), raw("firewall_config"), active),
+        firewall=read_firewall(raw("firewall_rules"), raw("firewall_config"), active, interfaces),
         ssh=read_ssh(raw("ssh_settings")),
         updates=read_updates(raw("upgradable")),
+        extended=read_extended(raw("upgradable"), programs),
         refreshed=read_refreshed(raw("apt_freshness")),
         restart=read_marker(raw("reboot_required")),
         restart_packages=read_names(raw("reboot_packages"), package),
@@ -642,10 +820,13 @@ def read_machine(observations: list) -> Machine:
         active=active,
         logins=read_logins(raw("recent_logins")),
         release=read_release(raw("os_release")),
+        startup=read_startup(raw("startup_files")),
+        programs=programs,
+        full_view=raw("port_programs").ran and "belong to other accounts" not in raw("port_programs").errors,
         timers_listed=bool(enabled_obs and "timer" in enabled_obs.command),
         ports_by_root=raw("firewall_rules").ran and raw("firewall_rules").exit_code == 0
         and bool(ports_obs and re.search(r"-\S*p", ports_obs.command)),
         planted=find_planted_text(observations),
-        old_helper=any(o.status == "" for o in observations),
+        old_helper=any(o.status == "" for o in observations) or not {"port_programs", "startup_files"} <= set(by_name),
         evidence=raws,
     )

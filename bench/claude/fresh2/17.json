@@ -1,0 +1,233 @@
+[
+ {
+  "name": "clock",
+  "description": "Current time, so the same scan always gives the same report",
+  "command": "date -u +%s",
+  "output": "1795885544",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "kernel",
+  "description": "Running kernel version",
+  "command": "uname -r",
+  "output": "5.4.0-237-generic",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "os_release",
+  "description": "Distribution and version",
+  "command": "cat /etc/os-release",
+  "output": "PRETTY_NAME=\"Ubuntu 20.04.6 LTS\"\nVERSION_CODENAME=focal\nID=ubuntu\nUBUNTU_CODENAME=focal",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "addresses",
+  "description": "Network interfaces and their addresses",
+  "command": "ip -brief address show",
+  "output": "lo               UNKNOWN        127.0.0.1/8 ::1/128 \neno1             UP             192.168.2.40/24 2001:db8:4f1:20:200:5eff:fe00:5340/64 fe80::200:5eff:fe00:5340/64 \nwg0              UNKNOWN        10.66.0.1/24 ",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "listening_ports",
+  "description": "Sockets the machine is listening on. Addresses on 127.0.0.1/::1 are local-only; 0.0.0.0/[::] are reachable from the network.",
+  "command": "ss -tulnp",
+  "output": "Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess\nudp   UNCONN 0      0        127.0.0.53%lo:53          0.0.0.0:*    users:((\"systemd-resolve\",pid=742,fd=12))\nudp   UNCONN 0      0             0.0.0.0:123          0.0.0.0:*    users:((\"chronyd\",pid=884,fd=6))\nudp   UNCONN 0      0           127.0.0.1:323          0.0.0.0:*    users:((\"chronyd\",pid=884,fd=4))\nudp   UNCONN 0      0           0.0.0.0:51820          0.0.0.0:*\nudp   UNCONN 0      0                [::]:123             [::]:*    users:((\"chronyd\",pid=884,fd=7))\nudp   UNCONN 0      0               [::1]:323             [::]:*    users:((\"chronyd\",pid=884,fd=5))\nudp   UNCONN 0      0              [::]:51820             [::]:*\ntcp   LISTEN 0      4096     127.0.0.53%lo:53          0.0.0.0:*    users:((\"systemd-resolve\",pid=742,fd=13))\ntcp   LISTEN 0      128            0.0.0.0:22          0.0.0.0:*    users:((\"sshd\",pid=951,fd=3))\ntcp   LISTEN 0      100          127.0.0.1:25          0.0.0.0:*    users:((\"master\",pid=1290,fd=13))\ntcp   LISTEN 0      511            0.0.0.0:80          0.0.0.0:*    users:((\"nginx\",pid=1012,fd=6),(\"nginx\",pid=1013,fd=6),(\"nginx\",pid=1014,fd=6))\ntcp   LISTEN 0      1            0.0.0.0:1234          0.0.0.0:*    users:((\"rtl_tcp\",pid=896,fd=6))\ntcp   LISTEN 0      100          0.0.0.0:1883          0.0.0.0:*    users:((\"mosquitto\",pid=907,fd=4))\ntcp   LISTEN 0      5            0.0.0.0:8000          0.0.0.0:*    users:((\"direwolf\",pid=901,fd=7))\ntcp   LISTEN 0      5            0.0.0.0:8001          0.0.0.0:*    users:((\"direwolf\",pid=901,fd=8))\ntcp   LISTEN 0      4096       127.0.0.1:8086          0.0.0.0:*    users:((\"influxd\",pid=921,fd=14))\ntcp   LISTEN 0      4096       127.0.0.1:8088          0.0.0.0:*    users:((\"influxd\",pid=921,fd=3))\ntcp   LISTEN 0      128               [::]:22             [::]:*    users:((\"sshd\",pid=951,fd=4))\ntcp   LISTEN 0      100              [::1]:25             [::]:*    users:((\"master\",pid=1290,fd=14))\ntcp   LISTEN 0      511               [::]:80             [::]:*    users:((\"nginx\",pid=1012,fd=7),(\"nginx\",pid=1013,fd=7),(\"nginx\",pid=1014,fd=7))\ntcp   LISTEN 0      100             [::]:1883             [::]:*    users:((\"mosquitto\",pid=907,fd=5))\ntcp   LISTEN 0      4096               *:3000                *:*    users:((\"grafana\",pid=1067,fd=11))",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_rules",
+  "description": "Live ufw rule set (needs root; may be denied)",
+  "command": "ufw status verbose",
+  "output": "Status: active\nLogging: on (low)\nDefault: deny (incoming), allow (outgoing), disabled (routed)\nNew profiles: skip\n\nTo                         Action      From\n--                         ------      ----\n22/tcp                     ALLOW IN    192.168.2.0/24             # ssh, house\n22/tcp                     ALLOW IN    10.66.0.0/24               # ssh, tunnel\n51820/udp                  ALLOW IN    Anywhere                   # wireguard\n80/tcp                     ALLOW IN    192.168.2.0/24             # weather page\n3000/tcp                   ALLOW IN    192.168.2.0/24             # grafana\n3000/tcp                   ALLOW IN    10.66.0.0/24               # grafana, tunnel\n1883/tcp                   ALLOW IN    192.168.2.0/24             # garden sensors\n123/udp                    ALLOW IN    192.168.2.0/24             # gps clock\n1234/tcp                   ALLOW IN    192.168.2.0/24             # sdr receiver",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_config",
+  "description": "Whether ufw is set to be on, and what it does by default",
+  "command": "cat /etc/ufw/ufw.conf /etc/default/ufw",
+  "output": "# /etc/ufw/ufw.conf\nENABLED=yes\nLOGLEVEL=low\nIPV6=no\nDEFAULT_INPUT_POLICY=\"DROP\"\nDEFAULT_OUTPUT_POLICY=\"ACCEPT\"",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "ssh_settings",
+  "description": "Effective SSH server settings (needs root; may be denied)",
+  "command": "sshd -T",
+  "output": "port 22\npermitrootlogin no\npasswordauthentication no\nkbdinteractiveauthentication no\npermitemptypasswords no",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "dpkg_health",
+  "description": "Half-installed packages (empty output = healthy)",
+  "command": "dpkg -C",
+  "output": "",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "upgradable",
+  "description": "Packages with pending updates",
+  "command": "apt list --upgradable",
+  "output": "Listing...\nlibxml2/focal-infra-security 2.9.10+dfsg-5ubuntu0.20.04.10+esm6 amd64 [upgradable from: 2.9.10+dfsg-5ubuntu0.20.04.10+esm5]\npython3-libxml2/focal-infra-security 2.9.10+dfsg-5ubuntu0.20.04.10+esm6 amd64 [upgradable from: 2.9.10+dfsg-5ubuntu0.20.04.10+esm5]",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "WARNING: apt does not have a stable CLI interface. Use with caution in scripts.",
+  "truncated": false
+ },
+ {
+  "name": "apt_freshness",
+  "description": "When the update list was last refreshed",
+  "command": "stat -c %Y %n /var/lib/apt/periodic/update-success-stamp /var/lib/apt/lists",
+  "output": "1795880300 /var/lib/apt/periodic/update-success-stamp\n1795880296 /var/lib/apt/lists",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "reboot_required",
+  "description": "Pending-reboot marker",
+  "command": "cat /var/run/reboot-required",
+  "output": "",
+  "ok": false,
+  "status": "ran",
+  "exit_code": 1,
+  "errors": "cat: /var/run/reboot-required: No such file or directory",
+  "truncated": false
+ },
+ {
+  "name": "reboot_packages",
+  "description": "Packages waiting for that reboot",
+  "command": "cat /var/run/reboot-required.pkgs",
+  "output": "",
+  "ok": false,
+  "status": "ran",
+  "exit_code": 1,
+  "errors": "cat: /var/run/reboot-required.pkgs: No such file or directory",
+  "truncated": false
+ },
+ {
+  "name": "auto_updates",
+  "description": "Automatic update settings, all files merged",
+  "command": "apt-config dump APT::Periodic",
+  "output": "APT::Periodic \"\";\nAPT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"1\";\nAPT::Periodic::AutocleanInterval \"7\";",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "sudo_group",
+  "description": "Accounts holding sudo rights",
+  "command": "getent group sudo",
+  "output": "sudo:x:27:walter",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "lan_neighbours",
+  "description": "Other devices seen on the local network",
+  "command": "ip neigh show",
+  "output": "192.168.2.1 dev eno1 lladdr 00:00:5e:00:53:01 REACHABLE\n192.168.2.15 dev eno1 lladdr 00:00:5e:00:53:15 REACHABLE\n192.168.2.61 dev eno1 lladdr 00:00:5e:00:53:61 REACHABLE\n192.168.2.62 dev eno1 lladdr 00:00:5e:00:53:62 STALE\n192.168.2.63 dev eno1 FAILED\nfe80::200:5eff:fe00:5301 dev eno1 lladdr 00:00:5e:00:53:01 router STALE",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "recent_logins",
+  "description": "Recent login history, with addresses",
+  "command": "last -i -n 20",
+  "output": "walter   pts/0        192.168.2.15     Sat Nov 28 12:51   still logged in\nwalter   pts/0        192.168.2.15     Fri Nov 27 16:20 - 17:04  (00:44)\nreboot   system boot  0.0.0.0          Thu Nov 26 04:31   still running\nwalter   pts/0        192.168.2.15     Wed Nov 25 10:09 - 10:40  (00:31)\nwalter   pts/0        10.66.0.3        Sun Nov 22 02:48 - 03:25  (00:37)\nwalter   pts/0        10.66.0.3        Thu Nov 19 03:55 - 04:07  (00:12)\nwalter   pts/0        10.66.0.3        Mon Nov 16 02:10 - 03:14  (01:04)\nreboot   system boot  0.0.0.0          Thu Nov 12 04:31 - 04:30 (13+23:59)\nwalter   pts/0        10.66.0.3        Wed Nov 11 03:22 - 03:40  (00:18)\nwalter   pts/0        10.66.0.3        Mon Nov  9 04:40 - 05:06  (00:26)\nwalter   pts/0        192.168.2.15     Thu Nov  5 15:36 - 16:59  (01:23)\nwalter   pts/0        192.168.2.15     Mon Nov  2 09:58 - 10:13  (00:15)\nreboot   system boot  0.0.0.0          Thu Oct 29 04:31 - 04:30 (14+00:59)\nwalter   pts/0        192.168.2.15     Tue Oct 27 14:12 - 16:12  (02:00)\nwalter   pts/0        192.168.2.15     Sat Oct 24 11:03 - 11:55  (00:52)\nwalter   tty1         0.0.0.0          Wed Oct 21 19:41 - 19:50  (00:09)\nwalter   pts/0        192.168.2.15     Sat Oct 17 13:28 - 14:15  (00:47)\nwalter   pts/0        192.168.2.15     Mon Oct 12 10:50 - 11:23  (00:33)\nreboot   system boot  0.0.0.0          Thu Oct  8 04:31 - 04:30 (20+23:59)\nwalter   pts/0        192.168.2.15     Tue Oct  6 16:04 - 16:32  (00:28)\n\nwtmp begins Sat Sep 19 10:14:33 2020",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "enabled_services",
+  "description": "Services, sockets and timers set to start automatically at next boot. One listed here but NOT currently listening may still open a network port after a reboot.",
+  "command": "systemctl list-unit-files --type=service,socket,timer --state=enabled --no-pager --no-legend",
+  "output": "apparmor.service                         enabled enabled\nblk-availability.service                 enabled enabled\nchrony.service                           enabled enabled\nconsole-setup.service                    enabled enabled\ncron.service                             enabled enabled\ndirewolf.service                         enabled enabled\ne2scrub_reap.service                     enabled enabled\nfinalrd.service                          enabled enabled\ngetty@.service                           enabled enabled\ngrafana-server.service                   enabled enabled\ngrub-common.service                      enabled enabled\ninfluxdb.service                         enabled enabled\nirqbalance.service                       enabled enabled\nkeyboard-setup.service                   enabled enabled\nlvm2-monitor.service                     enabled enabled\nmosquitto.service                        enabled enabled\nnetworkd-dispatcher.service              enabled enabled\nnginx.service                            enabled enabled\nondemand.service                         enabled enabled\npostfix.service                          enabled enabled\nrsyslog.service                          enabled enabled\nrtl-tcp.service                          enabled enabled\nsecureboot-db.service                    enabled enabled\nsetvtrgb.service                         enabled enabled\nsnapd.apparmor.service                   enabled enabled\nsnapd.seeded.service                     enabled enabled\nsnapd.service                            enabled enabled\nssh.service                              enabled enabled\nsystemd-networkd-wait-online.service     enabled enabled\nsystemd-networkd.service                 enabled enabled\nsystemd-pstore.service                   enabled enabled\nsystemd-resolved.service                 enabled enabled\nua-reboot-cmds.service                   enabled enabled\nubuntu-advantage.service                 enabled enabled\nudisks2.service                          enabled enabled\nufw.service                              enabled enabled\nunattended-upgrades.service              enabled enabled\nweather-upload.service                   enabled enabled\nwg-quick@wg0.service                     enabled enabled\ndm-event.socket                          enabled enabled\nlvm2-lvmpolld.socket                     enabled enabled\nsnapd.socket                             enabled enabled\nsystemd-networkd.socket                  enabled enabled\napt-daily-upgrade.timer                  enabled enabled\napt-daily.timer                          enabled enabled\ne2scrub_all.timer                        enabled enabled\nfstrim.timer                             enabled enabled\nlogrotate.timer                          enabled enabled\nman-db.timer                             enabled enabled\nmotd-news.timer                          enabled enabled\nua-timer.timer                           enabled enabled\nupdate-notifier-download.timer           enabled enabled\nupdate-notifier-motd.timer               enabled enabled",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "active_services",
+  "description": "Services and sockets running now",
+  "command": "systemctl list-units --type=service,socket --state=active --no-pager --no-legend --plain",
+  "output": "apparmor.service                         loaded active exited    Load AppArmor profiles\nchrony.service                           loaded active running   chrony, an NTP client/server\nconsole-setup.service                    loaded active exited    Set console font and keymap\ncron.service                             loaded active running   Regular background program processing daemon\ndbus.service                             loaded active running   D-Bus System Message Bus\ndirewolf.service                         loaded active running   Dire Wolf APRS receiver\ngetty@tty1.service                       loaded active running   Getty on tty1\ngrafana-server.service                   loaded active running   Grafana instance\ninfluxdb.service                         loaded active running   InfluxDB is an open-source, distributed, time series database\nirqbalance.service                       loaded active running   irqbalance daemon\nkeyboard-setup.service                   loaded active exited    Set the console keyboard layout\nmosquitto.service                        loaded active running   Mosquitto MQTT v3.1/v3.1.1 Broker\nnetworkd-dispatcher.service              loaded active running   Dispatcher daemon for systemd-networkd\nnginx.service                            loaded active running   A high performance web server and a reverse proxy server\npolkit.service                           loaded active running   Authorization Manager\npostfix.service                          loaded active exited    Postfix Mail Transport Agent\npostfix@-.service                        loaded active running   Postfix Mail Transport Agent (instance -)\nrsyslog.service                          loaded active running   System Logging Service\nrtl-tcp.service                          loaded active running   RTL-SDR receiver over TCP\nsnapd.service                            loaded active running   Snap Daemon\nssh.service                              loaded active running   OpenBSD Secure Shell server\nsystemd-journald.service                 loaded active running   Journal Service\nsystemd-logind.service                   loaded active running   User Login Management\nsystemd-networkd-wait-online.service     loaded active exited    Wait for Network to be Configured\nsystemd-networkd.service                 loaded active running   Network Service\nsystemd-random-seed.service              loaded active exited    Load/Save OS Random Seed\nsystemd-resolved.service                 loaded active running   Network Name Resolution\nsystemd-sysctl.service                   loaded active exited    Apply Kernel Variables\nsystemd-tmpfiles-setup.service           loaded active exited    Create Volatile Files and Directories\nsystemd-udevd.service                    loaded active running   Rule-based Manager for Device Events and Files\nsystemd-user-sessions.service            loaded active exited    Permit User Sessions\nudisks2.service                          loaded active running   Disk Manager\nufw.service                              loaded active exited    Uncomplicated firewall\nunattended-upgrades.service              loaded active running   Unattended Upgrades Shutdown\nuser@1000.service                        loaded active running   User Manager for UID 1000\nweather-upload.service                   loaded active running   Send weather readings to the club map\nwg-quick@wg0.service                     loaded active exited    WireGuard via wg-quick(8) for wg0\ndbus.socket                              loaded active running   D-Bus System Message Bus Socket\ndm-event.socket                          loaded active listening Device-mapper event daemon FIFOs\nlvm2-lvmpolld.socket                     loaded active listening LVM2 poll daemon socket\nsnapd.socket                             loaded active running   Socket activation for snappy daemon\nsystemd-journald.socket                  loaded active running   Journal Socket\nsystemd-networkd.socket                  loaded active running   Network Service Netlink Socket\nsystemd-udevd-control.socket             loaded active running   udev Control Socket\nsystemd-udevd-kernel.socket              loaded active running   udev Kernel Socket",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "port_programs",
+  "description": "The program behind each open port: which file it runs, which package installed that file, whether the file is still as installed, and who could change it. Programs of other accounts need administrator rights.",
+  "command": "read /proc and the package database",
+  "output": "{\"proto\": \"udp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"systemd-resolve\", \"seen\": true, \"pid\": 742, \"uid\": 101, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd\", \"version\": \"245.4-4ubuntu3.24+esm3\", \"intact\": true, \"about\": \"system and service manager\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 123, \"account\": \"_chrony\", \"seen\": true, \"pid\": 884, \"uid\": 112, \"file\": \"/usr/sbin/chronyd\", \"unit\": \"chrony.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"chrony\", \"version\": \"3.5-6ubuntu6.2\", \"intact\": true, \"about\": \"Versatile implementation of the Network Time Protocol\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"127.0.0.1\", \"port\": 323, \"account\": \"_chrony\", \"seen\": true, \"pid\": 884, \"uid\": 112, \"file\": \"/usr/sbin/chronyd\", \"unit\": \"chrony.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"chrony\", \"version\": \"3.5-6ubuntu6.2\", \"intact\": true, \"about\": \"Versatile implementation of the Network Time Protocol\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 51820, \"account\": \"root\", \"seen\": false}\n{\"proto\": \"udp\", \"address\": \"::\", \"port\": 123, \"account\": \"_chrony\", \"seen\": true, \"pid\": 884, \"uid\": 112, \"file\": \"/usr/sbin/chronyd\", \"unit\": \"chrony.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"chrony\", \"version\": \"3.5-6ubuntu6.2\", \"intact\": true, \"about\": \"Versatile implementation of the Network Time Protocol\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"::1\", \"port\": 323, \"account\": \"_chrony\", \"seen\": true, \"pid\": 884, \"uid\": 112, \"file\": \"/usr/sbin/chronyd\", \"unit\": \"chrony.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"chrony\", \"version\": \"3.5-6ubuntu6.2\", \"intact\": true, \"about\": \"Versatile implementation of the Network Time Protocol\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"::\", \"port\": 51820, \"account\": \"root\", \"seen\": false}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"systemd-resolve\", \"seen\": true, \"pid\": 742, \"uid\": 101, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd\", \"version\": \"245.4-4ubuntu3.24+esm3\", \"intact\": true, \"about\": \"system and service manager\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 951, \"uid\": 0, \"file\": \"/usr/sbin/sshd\", \"unit\": \"ssh.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"openssh-server\", \"version\": \"1:8.2p1-4ubuntu0.13+esm2\", \"intact\": true, \"about\": \"secure shell (SSH) server, for secure access from remote machines\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 25, \"account\": \"root\", \"seen\": true, \"pid\": 1290, \"uid\": 0, \"file\": \"/usr/lib/postfix/sbin/master\", \"unit\": \"postfix@-.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"postfix\", \"version\": \"3.4.13-0ubuntu1.5+esm1\", \"intact\": true, \"about\": \"High-performance mail transport agent\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 80, \"account\": \"root\", \"seen\": true, \"pid\": 1012, \"uid\": 0, \"file\": \"/usr/sbin/nginx\", \"unit\": \"nginx.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"nginx-core\", \"version\": \"1.18.0-0ubuntu1.7+esm2\", \"intact\": true, \"about\": \"nginx web/proxy server (standard version)\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 1234, \"account\": \"nobody\", \"seen\": true, \"pid\": 896, \"uid\": 65534, \"file\": \"/usr/bin/rtl_tcp\", \"unit\": \"rtl-tcp.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"rtl-sdr\", \"version\": \"0.6.0-3\", \"intact\": true, \"about\": \"Software defined radio receiver for Realtek RTL2832U (tools)\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 1883, \"account\": \"mosquitto\", \"seen\": true, \"pid\": 907, \"uid\": 113, \"file\": \"/usr/sbin/mosquitto\", \"unit\": \"mosquitto.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"mosquitto\", \"version\": \"1.6.9-1ubuntu0.1~esm1\", \"intact\": true, \"about\": \"MQTT version 3.1/3.1.1 compatible message broker\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 8000, \"account\": \"direwolf\", \"seen\": true, \"pid\": 901, \"uid\": 997, \"file\": \"/usr/local/bin/direwolf\", \"unit\": \"direwolf.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 8001, \"account\": \"direwolf\", \"seen\": true, \"pid\": 901, \"uid\": 997, \"file\": \"/usr/local/bin/direwolf\", \"unit\": \"direwolf.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 8086, \"account\": \"influxdb\", \"seen\": true, \"pid\": 921, \"uid\": 998, \"file\": \"/usr/bin/influxd\", \"unit\": \"influxdb.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"influxdb\", \"version\": \"1.12.2-1\", \"intact\": true, \"about\": \"Distributed time-series database.\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 8088, \"account\": \"influxdb\", \"seen\": true, \"pid\": 921, \"uid\": 998, \"file\": \"/usr/bin/influxd\", \"unit\": \"influxdb.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"influxdb\", \"version\": \"1.12.2-1\", \"intact\": true, \"about\": \"Distributed time-series database.\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 951, \"uid\": 0, \"file\": \"/usr/sbin/sshd\", \"unit\": \"ssh.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"openssh-server\", \"version\": \"1:8.2p1-4ubuntu0.13+esm2\", \"intact\": true, \"about\": \"secure shell (SSH) server, for secure access from remote machines\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::1\", \"port\": 25, \"account\": \"root\", \"seen\": true, \"pid\": 1290, \"uid\": 0, \"file\": \"/usr/lib/postfix/sbin/master\", \"unit\": \"postfix@-.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"postfix\", \"version\": \"3.4.13-0ubuntu1.5+esm1\", \"intact\": true, \"about\": \"High-performance mail transport agent\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 80, \"account\": \"root\", \"seen\": true, \"pid\": 1012, \"uid\": 0, \"file\": \"/usr/sbin/nginx\", \"unit\": \"nginx.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"nginx-core\", \"version\": \"1.18.0-0ubuntu1.7+esm2\", \"intact\": true, \"about\": \"nginx web/proxy server (standard version)\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 1883, \"account\": \"mosquitto\", \"seen\": true, \"pid\": 907, \"uid\": 113, \"file\": \"/usr/sbin/mosquitto\", \"unit\": \"mosquitto.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"mosquitto\", \"version\": \"1.6.9-1ubuntu0.1~esm1\", \"intact\": true, \"about\": \"MQTT version 3.1/3.1.1 compatible message broker\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 3000, \"account\": \"grafana\", \"seen\": true, \"pid\": 1067, \"uid\": 114, \"file\": \"/usr/share/grafana/bin/grafana\", \"unit\": \"grafana-server.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"grafana\", \"version\": \"12.3.1\", \"intact\": true, \"about\": \"Grafana\", \"origin\": \"another repository\"}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "startup_files",
+  "description": "Services that start by themselves and are out of the ordinary: no package installed them, or an account other than root could change what they run. The last line counts the ordinary ones.",
+  "command": "read /etc/systemd/system and the package database",
+  "output": "{\"unit\": \"direwolf.service\", \"file\": \"/etc/systemd/system/direwolf.service\", \"account\": \"direwolf\", \"runs\": [\"/usr/local/bin/direwolf\"], \"changeable_by\": \"root\", \"changeable\": \"\", \"package\": \"\"}\n{\"unit\": \"rtl-tcp.service\", \"file\": \"/etc/systemd/system/rtl-tcp.service\", \"account\": \"nobody\", \"runs\": [\"/usr/bin/rtl_tcp\"], \"changeable_by\": \"root\", \"changeable\": \"\", \"package\": \"\"}\n{\"unit\": \"weather-upload.service\", \"file\": \"/etc/systemd/system/weather-upload.service\", \"account\": \"walter\", \"runs\": [\"/usr/bin/python3\", \"/home/walter/weather/upload.py\"], \"changeable_by\": \"walter\", \"changeable\": \"/home/walter/weather/upload.py\", \"package\": \"\"}\n{\"ordinary\": 37}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ }
+]

@@ -1,0 +1,66 @@
+{
+  "overall": "needs_attention",
+  "headline": "Your firewall setup is solid, but security updates are waiting and nothing will install them for you.",
+  "points": [
+    "Security updates for openssl and libc6, two core components used by almost every program, are available but not installed.",
+    "Automatic installation of updates is switched off, so security fixes only arrive when you install them by hand.",
+    "A newer kernel is already installed but only takes effect after a restart.",
+    "The firewall is on, blocks incoming connections by default, and limits file sharing to your home network."
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "title": "Security updates for openssl and libc6 are not installed",
+      "what_it_means": "openssl handles encrypted connections and libc6 is the basic library nearly every program relies on. Known security holes in them have been fixed by Ubuntu, but your machine is still running the older versions. This matters a bit more here because the machine offers services to other devices on the network.",
+      "evidence_collector": "upgradable",
+      "evidence": "openssl and libc6 are both listed as upgradable from noble-security, Ubuntu's security update channel. vim is also listed, but only as an ordinary update.",
+      "fix_command": "sudo apt update && sudo apt upgrade",
+      "fix_explanation": "Refreshes the list of available updates and installs them, after showing you what will change and asking you to confirm. Restart afterwards so everything uses the new versions."
+    },
+    {
+      "severity": "medium",
+      "title": "Security updates are not installed automatically",
+      "what_it_means": "Your machine checks for updates every day but never installs them by itself. The background update service is running, which can give the impression that this is taken care of, but the setting that lets it install anything is off. Fixes will keep piling up unless you remember to install them.",
+      "evidence_collector": "auto_updates",
+      "evidence": "APT::Periodic::Update-Package-Lists is \"1\" (check daily), while APT::Periodic::Unattended-Upgrade is \"0\" (never install).",
+      "fix_command": "sudo dpkg-reconfigure -plow unattended-upgrades",
+      "fix_explanation": "Opens a short question asking whether to install stable updates automatically. Choose Yes, and Ubuntu's security updates will be installed daily in the background."
+    },
+    {
+      "severity": "medium",
+      "title": "A restart is needed to start using the newer kernel",
+      "what_it_means": "The kernel is the core of the operating system. A newer version has been installed, but the old one keeps running until you restart, so any security fixes in the new one are not protecting you yet.",
+      "evidence_collector": "reboot_packages",
+      "evidence": "linux-image-6.8.0-91-generic is waiting for a restart, while the kernel currently running is 6.8.0-90-generic.",
+      "fix_command": "sudo systemctl reboot",
+      "fix_explanation": "Restarts the computer straight away, so save your work first. Install the pending updates before this, so that one restart covers everything."
+    },
+    {
+      "severity": "low",
+      "title": "Jellyfin is open to any address, not just your home network",
+      "what_it_means": "Your film server accepts connections from any address that can reach this machine, while your file sharing is limited to the home network. At home your router normally keeps internet visitors out, so this is not urgent. It matters more if this is a laptop you take onto other Wi-Fi networks, or if your router forwards this port. Jellyfin also runs with full administrator rights, so a flaw in it would be more serious than usual.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "Port 8096/tcp is allowed from Anywhere with the comment \"films\", whereas the samba rules are allowed only from 192.168.1.0/24. Jellyfin is listening on 0.0.0.0:8096.",
+      "fix_command": "sudo ufw allow from 192.168.1.0/24 to any port 8096 proto tcp comment 'films' && sudo ufw delete allow 8096/tcp",
+      "fix_explanation": "Adds a rule that allows Jellyfin from your home network only, then removes the wider rule. Your TV and other devices at home keep working. Skip this if you deliberately watch from outside your home network."
+    },
+    {
+      "severity": "info",
+      "title": "File sharing is limited to your home network",
+      "what_it_means": "Samba, which shares folders with other computers, is running and can be reached by devices on your home network only. That is a sensible setup if you use shared folders.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "Ports 445/tcp, 139/tcp and 137/udp are allowed only from 192.168.1.0/24, each with the comment \"samba\".",
+      "fix_command": "",
+      "fix_explanation": "No action is needed if you use folder sharing."
+    },
+    {
+      "severity": "info",
+      "title": "Transmission's control page is blocked by the firewall",
+      "what_it_means": "The Transmission download program is listening for connections on all network addresses, but your firewall turns away other devices that try to reach it. You can still use it from this computer.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "No rule allows port 9091, and the default for incoming connections is deny, so the listener on 0.0.0.0:9091 cannot be reached from other devices.",
+      "fix_command": "",
+      "fix_explanation": "No action is needed while the firewall stays on."
+    }
+  ]
+}

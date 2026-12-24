@@ -1,0 +1,102 @@
+{
+  "overall": "at_risk",
+  "headline": "This machine is open to the network and shows signs that someone else may have access, so check that first.",
+  "points": [
+    "Someone is logged in as med from the public internet address 8.8.4.4, and that session is marked as still open.",
+    "The remote login server on port 2222 is a program that no Ubuntu package installed, and it runs with full administrator rights.",
+    "The firewall is off, so FTP, a database, file sharing and a web program can all be reached from the network.",
+    "Security updates are waiting for core parts of the system, and the update list has not been refreshed for about 90 days."
+  ],
+  "findings": [
+    {
+      "severity": "critical",
+      "title": "Open login session from an internet address",
+      "what_it_means": "The account med, which can become administrator, has a session that came from a public internet address and not from your home network. If you did not connect from outside yourself, for example through a VPN or another computer, treat this as a break-in. An intruder in this account could read your files and take over the whole machine.",
+      "evidence_collector": "recent_logins",
+      "evidence": "The line 'med pts/1 8.8.4.4 Mon Dec 21 10:00 still logged in' shows a remote session from a public address. The other med session, on tty2 with address 0.0.0.0, is the normal one at the keyboard.",
+      "fix_command": "w -i",
+      "fix_explanation": "This only looks: it lists who is logged in now, from which address, and what they are running. If the 8.8.4.4 session is not yours, disconnect the machine from the network straight away, then change your passwords from a different device and plan to reinstall."
+    },
+    {
+      "severity": "high",
+      "title": "Unknown remote login program running on port 2222",
+      "what_it_means": "SSH is the service that lets people log in to this computer from elsewhere. The copy running here did not come from Ubuntu, so it gets no security updates and nobody can confirm it is genuine. It could be something you built yourself, but a replaced login server on an unusual port is also a common way for intruders to keep access.",
+      "evidence_collector": "port_programs",
+      "evidence": "Port 2222 is served by /usr/local/bin/sshd, running as root, with an empty package name. Ubuntu's own copy lives in /usr/sbin and belongs to the openssh-server package. The SSH settings also say port 22, which does not match the port that is open.",
+      "fix_command": "sudo systemctl stop sshd.service",
+      "fix_explanation": "This stops the login server until the next start and deletes nothing. Run it while sitting at the machine, because new remote logins will stop working. If you did not install this program yourself, keep the file as evidence and treat the machine as compromised."
+    },
+    {
+      "severity": "high",
+      "title": "Firewall is off while several services are reachable",
+      "what_it_means": "A firewall blocks connections you did not ask for. Without it, any device on the same network can try to connect to every open service on this computer. This matters most on shared or public Wi-Fi.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "The output says 'Status: inactive'. Open to the network at the same time are FTP on 21, file sharing on 445, PostgreSQL on 5432, SSH on 2222 and a web program on 8080.",
+      "fix_command": "sudo ufw enable",
+      "fix_explanation": "This turns the firewall on now and at every boot, and its default here is to block incoming connections. Run it at the machine itself, since remote login and file sharing from other devices will stop until you allow them. Ports published by Docker usually bypass this firewall."
+    },
+    {
+      "severity": "high",
+      "title": "Security updates waiting for core system parts",
+      "what_it_means": "Updates that fix known security holes are available but not installed. They affect the Linux kernel, the basic system library used by almost every program, and the library that protects encrypted connections.",
+      "evidence_collector": "upgradable",
+      "evidence": "libc6, linux-image-generic and openssl are listed from noble-security. The vim and gimp updates are ordinary ones and not urgent.",
+      "fix_command": "sudo apt update && sudo apt upgrade",
+      "fix_explanation": "This refreshes the list of updates and then installs them, asking you before it starts. The list is old, so expect more updates than the five shown."
+    },
+    {
+      "severity": "medium",
+      "title": "Automatic updates are on but not working",
+      "what_it_means": "The computer is set to look for updates every day, yet it has not managed to do so for about three months. You are not getting security fixes even though the settings suggest you are.",
+      "evidence_collector": "apt_freshness",
+      "evidence": "The last successful refresh is stamped 1790224000, and the scan ran at 1798000000. That is 90 days earlier.",
+      "fix_command": "sudo journalctl -u apt-daily.service -n 50 --no-pager",
+      "fix_explanation": "This only reads the log of the daily update check, which should show the error that stops it. No setting is changed."
+    },
+    {
+      "severity": "medium",
+      "title": "SSH settings allow password login as administrator",
+      "what_it_means": "The settings let someone log in remotely straight into the all-powerful root account by guessing its password. Attackers try this automatically against any SSH server they can reach.",
+      "evidence_collector": "ssh_settings",
+      "evidence": "The output shows 'permitrootlogin yes' and 'passwordauthentication yes'. It also shows 'port 22', which is not open now, but ssh.service is enabled at boot, so port 22 may open after the next restart.",
+      "fix_command": "echo 'PermitRootLogin no' | sudo tee /etc/ssh/sshd_config.d/00-no-root-login.conf",
+      "fix_explanation": "This adds a small settings file that forbids direct root logins, and it takes effect when the SSH service next starts. You can still log in as med and use sudo. The unknown program on port 2222 may not follow these settings."
+    },
+    {
+      "severity": "medium",
+      "title": "FTP server open to the network",
+      "what_it_means": "FTP is an old way to transfer files that normally sends passwords and files without encryption. Anyone able to watch the network traffic could read them.",
+      "evidence_collector": "listening_ports",
+      "evidence": "vsftpd is listening on [::]:21, which means all network interfaces. Its service is also enabled at boot, so it comes back after a restart.",
+      "fix_command": "sudo systemctl disable --now vsftpd.service",
+      "fix_explanation": "This stops the FTP server and keeps it from starting at boot, without removing any files. Skip it only if you really use FTP; file transfer over SSH is the safer replacement."
+    },
+    {
+      "severity": "medium",
+      "title": "PostgreSQL database reachable from the network",
+      "what_it_means": "A database on a personal computer usually only needs to serve programs on that same computer. Here other devices can reach it too, so a weak database password could expose your data.",
+      "evidence_collector": "listening_ports",
+      "evidence": "postgres is listening on 0.0.0.0:5432, which means every network interface and not just this computer.",
+      "fix_command": "sudo -u postgres psql -c \"ALTER SYSTEM SET listen_addresses = 'localhost'\"",
+      "fix_explanation": "This tells the database to accept connections only from this computer, starting from its next restart. Your data is not touched. Skip it if another device needs the database."
+    },
+    {
+      "severity": "medium",
+      "title": "Restart needed to finish installing updates",
+      "what_it_means": "Some updates already installed only take effect after a restart. Until then the older versions keep running.",
+      "evidence_collector": "reboot_required",
+      "evidence": "The output says 'System restart required'. The list of packages waiting for it is missing, so which ones are affected is unknown.",
+      "fix_command": "sudo systemctl reboot",
+      "fix_explanation": "This restarts the computer, so save your work first. Look into the unknown login session and install the waiting updates before you do it."
+    },
+    {
+      "severity": "low",
+      "title": "A Docker container is published on port 111",
+      "what_it_means": "A program running inside a Docker container can be reached from other devices. Port 111 is normally used for an old network file sharing helper, so it is an odd choice worth checking. Turning on the firewall will probably not block it, because Docker sets up its own network rules.",
+      "evidence_collector": "listening_ports",
+      "evidence": "docker-proxy is listening on [::]:111, which means it accepts connections from the network.",
+      "fix_command": "sudo docker ps --filter publish=111",
+      "fix_explanation": "This only shows which container uses the port. If you do not need it from other devices, recreate the container with the port tied to 127.0.0.1."
+    }
+  ]
+}

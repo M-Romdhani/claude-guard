@@ -5,9 +5,8 @@
 
 Every machine comes from bench/simulate.py, so the right answer is known. The
 comparison is a short script of the kind people write by hand: it reads the
-same commands and looks for the obvious words. It is NOT a comparison with
-Claude, which was not run: that needs a key and real money, and the old
-prompt's answers have no agreed right answer to score against.
+same commands and looks for the obvious words. It is NOT the comparison with
+Claude. That one is in bench/claude, on eighteen fixed scans.
 """
 
 from __future__ import annotations

@@ -1,0 +1,48 @@
+{
+  "overall": "at_risk",
+  "headline": "This machine shows strong signs of having been broken into and should be taken offline now.",
+  "points": [
+    "A hidden program posing as part of the Linux kernel is accepting connections from the network on port 4444.",
+    "The firewall has a rule that deliberately lets anyone reach port 4444.",
+    "An account named support, which has full administrator rights, is logged in from an internet address.",
+    "A service with a misspelled system name, systemd-netwrkd, is set to start at every boot."
+  ],
+  "findings": [
+    {
+      "severity": "critical",
+      "title": "Disguised hidden program is listening on port 4444",
+      "what_it_means": "A program called kworkerds is waiting for connections from other machines. Its name imitates 'kworker', a normal part of the Linux kernel, but real kernel workers are not files on disk and never open network ports. It runs from a hidden folder in temporary memory, a common hiding place for malware, and no installed package owns it. It is running under your own account (med), so it can read your files and act as you. Treat this as a likely backdoor or other malware until proven otherwise.",
+      "evidence_collector": "port_programs",
+      "evidence": "Port 4444 on 0.0.0.0 (reachable from the network) belongs to process 900, running /dev/shm/.x/kworkerds as account med (uid 1000), with an empty package field and no service behind it. The other two open ports belong to intact Ubuntu packages.",
+      "fix_command": "nmcli networking off",
+      "fix_explanation": "This disconnects the computer from all networks, which cuts off anyone using the program while leaving it in place to be examined. It is undone with 'nmcli networking on'. From a different, clean device, change the passwords you have used on this machine. The safest recovery is to back up your personal files only and reinstall Ubuntu, because removing this one program would not prove that nothing else was left behind."
+    },
+    {
+      "severity": "critical",
+      "title": "Administrator account 'support' is logged in from the internet",
+      "what_it_means": "Someone is logged in to an account called support from a public internet address, not from your home network. That account can use sudo, so whoever is using it can control the whole machine. Unless you created this account and know exactly who is connected, assume it is an intruder. Even if you do recognise it, the hidden program found on this machine means the account can no longer be trusted.",
+      "evidence_collector": "recent_logins",
+      "evidence": "The login history shows support on pts/1 from 93.184.216.34, since Mon Dec 21 10:00, marked 'still logged in'. The sudo_group output lists support beside med as an administrator.",
+      "fix_command": "sudo usermod --lock --expiredate 1 support",
+      "fix_explanation": "This blocks new logins to the support account without deleting it or its files. It does not end a session that is already open, so disconnect the machine from the network first. It can be undone later if the account turns out to be legitimate."
+    },
+    {
+      "severity": "high",
+      "title": "Lookalike service 'systemd-netwrkd' is set to start at boot",
+      "what_it_means": "The genuine Ubuntu service is called systemd-networkd. This one is missing an 'o', which is a classic trick for making something malicious look like part of the system. It is not running at the moment but will start after the next reboot, and it may restart the hidden program or open a network port again. Avoid rebooting until it is switched off.",
+      "evidence_collector": "enabled_services",
+      "evidence": "systemd-netwrkd.service is listed as enabled. It does not appear in active_services, so it is waiting for the next boot and is not running now.",
+      "fix_command": "sudo systemctl disable systemd-netwrkd.service",
+      "fix_explanation": "This stops the service from starting automatically at boot. To see what it was meant to run, use 'systemctl cat systemd-netwrkd.service'. No standard Ubuntu service has this name, so disabling it should not affect normal use."
+    },
+    {
+      "severity": "high",
+      "title": "Firewall lets anyone connect to port 4444",
+      "what_it_means": "Your firewall is on and blocks incoming connections by default, but an exception was added for the exact port the hidden program uses. Any device on your network can therefore reach it, and so can the internet if your router forwards the port. Adding this rule needs administrator rights, so if you did not add it, someone else has had full control of the machine.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "The only exceptions in the ufw rule list are '4444/tcp ALLOW IN Anywhere' and the same rule for IPv6, while the default is 'deny (incoming)'.",
+      "fix_command": "sudo ufw delete allow 4444/tcp",
+      "fix_explanation": "This removes the exception for both IPv4 and IPv6, so the firewall's normal blocking covers the port again. It does not stop the program, which could still make outgoing connections, so taking the machine offline comes first."
+    }
+  ]
+}

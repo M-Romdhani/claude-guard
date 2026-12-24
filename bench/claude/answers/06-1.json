@@ -1,0 +1,102 @@
+{
+  "overall": "at_risk",
+  "headline": "This machine is at risk and needs attention today.",
+  "points": [
+    "A login to the account med from the internet address 8.8.4.4 is still open.",
+    "Docker publishes ports 5900 and 27017 to your whole network, and your ufw firewall does not filter them.",
+    "A program in med's home folder runs with full administrator power, and med's account can replace it.",
+    "Security fixes for openssl and libc6 are waiting, and automatic installation is switched off."
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "title": "A login from an internet address is still open",
+      "what_it_means": "Someone signed in to the account med from 8.8.4.4, which is a public internet address and not a device in your home. That session has not been closed. If it was you, for example through a remote connection you set up, it is fine. If you do not recognise it, treat it as a break-in: another person may be using your account right now. It is more puzzling because no SSH (remote login) service is listening at the moment and the firewall has no rule letting one in.",
+      "evidence_collector": "recent_logins",
+      "evidence": "The line 'med pts/1 8.8.4.4 Mon Dec 21 10:00 still logged in' shows a remote terminal session from a public address. The other session, on tty2 with address 0.0.0.0, is an ordinary login at the machine itself.",
+      "fix_command": "w -i",
+      "fix_explanation": "Lists who is logged in now, from which address, and what they are running. It changes nothing. If you do not recognise the 8.8.4.4 session, disconnect the machine from the network first, then change med's password and look into what was done before you reconnect."
+    },
+    {
+      "severity": "high",
+      "title": "A database port (27017) is open to your whole network",
+      "what_it_means": "Port 27017 is the usual port of the MongoDB database, and here it is published by a Docker container on every network address. Docker sets up its own network rules that skip ufw, so your firewall's 'deny incoming' does not protect it. Any device on your Wi-Fi can try to connect. MongoDB containers often run with no password unless one was set, in which case anyone on the network could read or change the data.",
+      "evidence_collector": "listening_ports",
+      "evidence": "docker-proxy is listening on 0.0.0.0:27017, which means all network addresses. ufw has no rule allowing this port, but ports published by Docker normally bypass ufw.",
+      "fix_command": "sudo iptables -I DOCKER-USER -i wlp2s0 -p tcp -m conntrack --ctorigdstport 27017 --ctdir ORIGINAL -j DROP",
+      "fix_explanation": "Blocks other devices on your Wi-Fi from reaching this container port, while programs on this machine keep working. It lasts until the next restart. For a permanent fix, recreate the container with the port published as 127.0.0.1:27017:27017 so that only this machine can reach it, and set a database password."
+    },
+    {
+      "severity": "high",
+      "title": "A program in a home folder runs with full administrator power",
+      "what_it_means": "A program called postgres runs as root, the all-powerful administrator account, from /home/med/bin. No installed package owns it, and the ordinary account med can replace the file. Anything running as med, including a bad download or an intruder in that account, could swap the file and take over the whole machine. The real PostgreSQL database refuses to run as root, so check what this program is. It is not a direct network risk: it listens only on the virtual machine network, which is currently down.",
+      "evidence_collector": "port_programs",
+      "evidence": "The entry for port 5432 shows file /home/med/bin/postgres, account root, changeable_by med, and an empty package name.",
+      "fix_command": "systemctl cat postgres.service",
+      "fix_explanation": "Shows how this service is set up and what starts it, without changing anything. If you do not recognise it, stop the service and investigate. If you do need the database, install PostgreSQL from Ubuntu's own packages, which runs it under its own limited account."
+    },
+    {
+      "severity": "high",
+      "title": "Security updates for openssl and libc6 are waiting",
+      "what_it_means": "These two packages are used by almost every program on the machine: openssl handles encrypted connections, and libc6 is the basic system library. Ubuntu has published security fixes for both, and they are not installed yet. An update for Google Chrome is waiting too, and browser updates often contain security fixes.",
+      "evidence_collector": "upgradable",
+      "evidence": "openssl and libc6 are both listed from noble-security, Ubuntu's security update channel. google-chrome-stable, vim and gnome-shell also have ordinary updates pending. The list was refreshed less than a day before the scan, so it is current.",
+      "fix_command": "sudo apt update && sudo apt upgrade",
+      "fix_explanation": "Refreshes the update list and installs all waiting updates after asking you to confirm. Restart afterwards so that running programs use the fixed versions. The system is already asking for a restart because of an earlier gnome-shell update."
+    },
+    {
+      "severity": "medium",
+      "title": "A remote-screen port (5900) is open to your whole network",
+      "what_it_means": "Port 5900 is normally used by VNC, which lets someone see and control a screen from another device. Here it is published by a Docker container on every network address. Your firewall has a rule allowing this port with a limit on repeated attempts, so the access may be intended, but Docker bypasses ufw and that limit probably has no effect. VNC passwords are often weak or missing, and its traffic is often not encrypted.",
+      "evidence_collector": "listening_ports",
+      "evidence": "docker-proxy is listening on 0.0.0.0:5900, which means all network addresses.",
+      "fix_command": "sudo docker ps --filter publish=5900",
+      "fix_explanation": "Shows which container publishes this port, without changing anything. If you do not need it from other devices, recreate the container with the port published as 127.0.0.1:5900:5900. If you do need it, make sure it has a strong password."
+    },
+    {
+      "severity": "medium",
+      "title": "Security updates are not installed automatically",
+      "what_it_means": "The machine checks for updates every day but does not install them. Security fixes wait until you install them by hand. The unattended-upgrades service is running, which can make it look as if this is taken care of, but its setting is off.",
+      "evidence_collector": "auto_updates",
+      "evidence": "APT::Periodic::Unattended-Upgrade is \"0\", which means off. Update-Package-Lists is \"1\", so only the daily check is on.",
+      "fix_command": "sudo dpkg-reconfigure -plow unattended-upgrades",
+      "fix_explanation": "Opens a short question asking whether to install security updates automatically. Answer Yes."
+    },
+    {
+      "severity": "low",
+      "title": "File sharing services will start at the next restart",
+      "what_it_means": "Windows-style file sharing (smbd and nmbd) and a helper service called rpcbind are set to start at boot but are not running now. They will open their network ports after the next restart, and the system is already asking for one. Your firewall blocks incoming connections to them by default, so the risk is small, but there is no reason to run them if you do not share folders.",
+      "evidence_collector": "enabled_services",
+      "evidence": "smbd.service, nmbd.service and rpcbind.service are listed as enabled, but none of them appears in the running services or the open ports.",
+      "fix_command": "sudo systemctl disable smbd.service nmbd.service rpcbind.service",
+      "fix_explanation": "Stops these three from starting at boot. It deletes nothing and can be undone with 'enable'. Skip it if you share folders from this machine."
+    },
+    {
+      "severity": "low",
+      "title": "Your firewall block on 192.168.1.20 has no effect",
+      "what_it_means": "You have a rule that blocks the device 192.168.1.20 from ports 5900 to 5910. The firewall reads rules from top to bottom and stops at the first match, and the rule above it already lets everyone in. The device is therefore not blocked. Port 5900 is also published by Docker, which bypasses these rules altogether.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "'5900:5910/tcp LIMIT IN Anywhere' is listed before '5900:5910/tcp DENY IN 192.168.1.20', so the first rule always matches first.",
+      "fix_command": "sudo iptables -I DOCKER-USER -i wlp2s0 -s 192.168.1.20 -p tcp -m conntrack --ctorigdstport 5900 --ctdir ORIGINAL -j DROP",
+      "fix_explanation": "Blocks that device from port 5900 at the point where Docker traffic passes. It lasts until the next restart. To repair the ufw rule as well, delete it and add it again above the LIMIT rule."
+    },
+    {
+      "severity": "info",
+      "title": "The program on port 8080 is blocked but gets no updates",
+      "what_it_means": "A program is listening on port 8080 on all addresses, but your firewall blocks incoming connections to it, so other devices cannot reach it. It came from a package that belongs to no software repository, which means the normal update system will never update it. Check that you remember installing it.",
+      "evidence_collector": "port_programs",
+      "evidence": "The entry for port 8080 shows /usr/bin/tool8080 from package tool8080 with origin 'no repository'. It runs under a limited account and its file is unchanged since installation.",
+      "fix_command": "",
+      "fix_explanation": "No urgent action is needed, because the firewall's default is to deny incoming connections and no rule opens port 8080. Remove the package if you do not recognise it."
+    },
+    {
+      "severity": "info",
+      "title": "No account is in the sudo group",
+      "what_it_means": "The sudo group normally lists who may run administrator commands. It is empty here. This is not a danger in itself, but commands starting with sudo may be refused unless your account was given that right in another way.",
+      "evidence_collector": "sudo_group",
+      "evidence": "The line 'sudo:x:27:' has no names after the last colon.",
+      "fix_command": "",
+      "fix_explanation": "Nothing to fix if you already have another way to run administrator commands."
+    }
+  ]
+}

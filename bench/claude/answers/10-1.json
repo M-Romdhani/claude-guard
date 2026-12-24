@@ -1,0 +1,21 @@
+{
+  "overall": "good",
+  "headline": "This machine is in good shape and nothing needs fixing.",
+  "points": [
+    "No updates are waiting, the update list was refreshed about 12 hours ago, and automatic updates are switched on.",
+    "The firewall is on and blocks incoming connections by default, with a single exception on port 22000 for Syncthing.",
+    "Syncthing, your file-sync program, is the only ordinary app that other devices can connect to, and it is an unmodified copy from your distribution.",
+    "The SSH remote login server is not running and is not set to start at boot, so nobody can log in to this machine over the network that way."
+  ],
+  "findings": [
+    {
+      "severity": "info",
+      "title": "Syncthing accepts connections from other devices",
+      "what_it_means": "Syncthing keeps folders in sync between your own devices, and it needs an open port so those devices can reach it. Being able to reach the port is not enough to get your files: Syncthing only exchanges data with devices you have approved in its settings. This is normal if you use Syncthing. If you no longer use it, remove the firewall exception and stop the program.",
+      "evidence_collector": "listening_ports",
+      "evidence": "The syncthing program is listening on 0.0.0.0:22000, which means it is reachable from the network rather than only from this machine. The firewall has a matching rule, labelled syncthing, that allows port 22000 from anywhere.",
+      "fix_command": "",
+      "fix_explanation": "No action is needed if you use Syncthing. The firewall rule looks deliberate, and the program is the untouched version from your distribution. It is worth glancing at the device list in Syncthing now and then to check that you recognise every device."
+    }
+  ]
+}

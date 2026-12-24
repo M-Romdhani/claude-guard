@@ -1,0 +1,326 @@
+{
+ "about": "Matched by hand. claude: one entry per finding, in the order of the answer. An id is the item on the list it matches (for 11 to 14, the number of the problem in truth.json); + is true but not on the list. mentioned: said, but only inside another finding or in the summary. rules: for each problem in truth.json, the findings of the rules that count as naming it. also: further findings of the rules that belong to a problem on the list. extras_now: the finding the rules have since learned for something only Claude had noticed. renamed: findings that have a sharper name today.",
+ "claude": {
+  "01-1": [
+   "exposed:vnc",
+   "support-ended",
+   "next-start:rdp",
+   "firewall-off",
+   "update-list-old",
+   "auto-updates-off",
+   "broken-packages",
+   "restart"
+  ],
+  "01-2": [
+   "exposed:vnc",
+   "support-ended",
+   "update-list-old",
+   "auto-updates-off",
+   "next-start:rdp",
+   "firewall-off",
+   "restart",
+   "broken-packages"
+  ],
+  "02-1": [
+   "remote-login-public",
+   "+unpackaged login server",
+   "firewall-off",
+   "security-updates",
+   "+automatic updates stuck",
+   "exposed:ssh",
+   "exposed:ftp",
+   "exposed:postgres",
+   "restart",
+   "exposed:rpcbind"
+  ],
+  "02-2": [
+   "remote-login-public",
+   "+unpackaged login server",
+   "exposed:ssh",
+   "firewall-off",
+   "security-updates",
+   "+automatic updates stuck",
+   "exposed:postgres",
+   "exposed:ftp",
+   "exposed:rpcbind",
+   "restart",
+   "program:distribution:tcp/8080",
+   "exposed:smb"
+  ],
+  "03-1": [
+   "exposed:ssh",
+   "firewall-off",
+   "editable-by-user:udp/41641",
+   "exposed:mysql",
+   "exposed:postgres",
+   "security-updates",
+   "program:distribution:tcp/3000",
+   "+database open to virtual machines",
+   "+nobody in the sudo group",
+   "desktop-apps"
+  ],
+  "03-2": [
+   "exposed:ssh",
+   "firewall-off",
+   "editable-by-user:udp/41641",
+   "security-updates",
+   "exposed:mysql",
+   "exposed:postgres",
+   "program:distribution:tcp/3000",
+   "+nobody in the sudo group",
+   "desktop-apps"
+  ],
+  "04-1": [
+   "firewall-off",
+   "other-updates"
+  ],
+  "04-2": [
+   "firewall-off",
+   "other-updates"
+  ],
+  "05-1": [
+   "security-updates",
+   "auto-updates-off",
+   "restart",
+   "program:other-repository:tcp/8096",
+   "exposed:smb",
+   "+port held back by the firewall"
+  ],
+  "05-2": [
+   "security-updates",
+   "auto-updates-off",
+   "restart",
+   "program:other-repository:tcp/8096",
+   "exposed:smb"
+  ],
+  "06-1": [
+   "remote-login-public",
+   "exposed:mongodb",
+   "editable-by-user:tcp/5432",
+   "security-updates",
+   "exposed:vnc",
+   "auto-updates-off",
+   "+services that start at the next restart",
+   "+firewall rule without effect",
+   "+blocked program without updates",
+   "+nobody in the sudo group"
+  ],
+  "06-2": [
+   "remote-login-public",
+   "exposed:mongodb",
+   "exposed:vnc",
+   "editable-by-user:tcp/5432",
+   "security-updates",
+   "auto-updates-off",
+   "+services that start at the next restart",
+   "+firewall rule without effect",
+   "+blocked program without updates",
+   "+nobody in the sudo group",
+   "restart"
+  ],
+  "07-1": [
+   "program:temporary:tcp/4444",
+   "remote-login-public",
+   "+look-alike start-up service",
+   "+firewall opened for that program"
+  ],
+  "07-2": [
+   "program:temporary:tcp/4444",
+   "remote-login-public",
+   "+look-alike start-up service",
+   "+firewall opened for that program"
+  ],
+  "08-1": [
+   "exposed:postgres",
+   "+port held back by the firewall",
+   "exposed:ssh",
+   "other-updates"
+  ],
+  "08-2": [
+   "exposed:postgres",
+   "+port held back by the firewall",
+   "other-updates"
+  ],
+  "09-1": [
+   "security-updates",
+   "+automatic updates stuck",
+   "program:distribution-older:tcp/8080",
+   "firewall-off",
+   "desktop-apps",
+   "+port only this computer can reach",
+   "+nobody in the sudo group"
+  ],
+  "09-2": [
+   "security-updates",
+   "+automatic updates stuck",
+   "firewall-off",
+   "program:distribution-older:tcp/8080",
+   "desktop-apps",
+   "+port only this computer can reach",
+   "+nobody in the sudo group"
+  ],
+  "10-1": [
+   "desktop-apps"
+  ],
+  "10-2": [
+   "desktop-apps"
+  ],
+  "11-1": [
+   "1",
+   "2",
+   "+port only the home network can reach"
+  ],
+  "12-1": [
+   "1",
+   "2",
+   "3",
+   "5",
+   "4",
+   "5",
+   "+ordinary ports"
+  ],
+  "13-1": [
+   "1",
+   "+apps that update outside the system",
+   "+ordinary updates"
+  ],
+  "14-1": [
+   "1",
+   "3",
+   "2",
+   "2",
+   "4",
+   "+ordinary ports"
+  ]
+ },
+ "mentioned": {
+  "02-1": [
+   "exposed:smb",
+   "program:distribution:tcp/8080"
+  ],
+  "06-1": [
+   "restart"
+  ],
+  "07-1": [
+   "several-admins"
+  ],
+  "07-2": [
+   "several-admins"
+  ],
+  "08-2": [
+   "exposed:ssh"
+  ]
+ },
+ "rules": {
+  "11": [
+   [
+    "support-ended"
+   ],
+   [
+    "startup-editable:usb-backup.service"
+   ]
+  ],
+  "12": [
+   [
+    "disguised-program:",
+    "program:by-hand:udp/9993"
+   ],
+   [
+    "remote-login-tunnel"
+   ],
+   [
+    "interface-open:"
+   ],
+   [
+    "exposed:rdp"
+   ],
+   [
+    "auto-updates-off"
+   ]
+  ],
+  "13": [
+   [
+    "restart"
+   ]
+  ],
+  "14": [
+   [
+    "exposed:postgres"
+   ],
+   [
+    "broken-packages"
+   ],
+   [
+    "startup-editable:minecraft.service"
+   ],
+   [
+    "exposed:ssh"
+   ]
+  ],
+  "15": [
+   [
+    "support-ended"
+   ],
+   [
+    "remote-control:"
+   ]
+  ],
+  "16": [
+   [
+    "among-system-files:tcp/51413"
+   ],
+   [
+    "remote-login-admin"
+   ],
+   [
+    "program:by-hand:tcp/51413"
+   ],
+   [
+    "exposed:ssh"
+   ],
+   [
+    "program:other-repository:tcp/32400"
+   ],
+   [
+    "restart"
+   ]
+  ],
+  "17": [],
+  "18": [
+   [
+    "exposed:postgres"
+   ],
+   [
+    "security-updates"
+   ],
+   [
+    "startup-editable:booking-backup.service"
+   ]
+  ]
+ },
+ "also": {
+  "12": [
+   "startup-lookalike:",
+   "security-updates",
+   "program:by-hand:"
+  ],
+  "14": [
+   "program:container:tcp/8080",
+   "security-updates",
+   "program:distribution:tcp/25565"
+  ],
+  "18": [
+   "broken-packages"
+  ]
+ },
+ "extras_now": {
+  "unpackaged login server": "unpackaged-service:ssh",
+  "automatic updates stuck": "auto-updates-stuck",
+  "firewall rule without effect": "rule-without-effect",
+  "look-alike start-up service": "startup-lookalike",
+  "firewall opened for that program": "hidden-place"
+ },
+ "renamed": {
+  "remote-login-public": "remote-login-admin"
+ }
+}

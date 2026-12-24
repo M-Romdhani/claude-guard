@@ -35,12 +35,18 @@ EXPOSED = {
     "printing": "low", "rpcbind": "low", "web": "low",
 }
 FIXED = {
-    "firewall-off": {"medium"}, "firewall-open": {"medium"}, "desktop-apps": {"info"},
+    "desktop-apps": {"info"},
     "security-updates": {"medium", "high"}, "other-updates": {"info"},
     "update-list-old": {"low", "medium"}, "auto-updates-off": {"medium"},
     "restart": {"low", "medium"}, "support-ended": {"high"}, "support-ending": {"low"},
     "broken-packages": {"medium"}, "remote-login-public": {"low"}, "several-admins": {"info"},
     "planted-text": {"medium"}, "odd-output": {"low"},
+    "file-changed": {"high"}, "file-deleted": {"medium"}, "editable-by-user": {"medium"},
+    "old-version-running": {"low", "medium"}, "hidden-place": {"high"},
+    "rule-without-effect": {"low"},
+    "auto-updates-stuck": {"low", "medium"}, "startup-editable": {"medium"},
+    "startup-lookalike": {"medium"}, "startup-by-hand": {"info"}, "remote-login-admin": {"medium"},
+    "disguised-program": {"high"}, "remote-control": {"low", "medium"},
 }
 # Ports whose meaning the checker knows by itself: (protocol, port) -> service.
 WELL_KNOWN = {
@@ -58,6 +64,8 @@ LAST_SUPPORTED = {     # codename -> last month with regular (Debian: LTS) secur
     "stonking": "2027-07", "buster": "2024-06", "bullseye": "2026-08", "bookworm": "2028-06",
     "trixie": "2030-06",
 }
+EXTENDED = {"xenial": "2026-04", "bionic": "2028-04", "focal": "2030-04", "jammy": "2032-04", "noble": "2034-04",
+            "resolute": "2036-04"}                   # with Ubuntu Pro
 UNITS = {
     "telnetd", "telnet.socket", "redis-server", "mongod", "elasticsearch", "memcached", "vino-server",
     "xrdp", "gnome-remote-desktop", "ssh", "sshd", "ssh.socket", "smbd", "nmbd", "samba-ad-dc",
@@ -67,6 +75,7 @@ UNITS = {
 COMMANDS = {
     "", "sudo apt update && sudo apt upgrade", "sudo apt update", "sudo ufw enable",
     "sudo apt install ufw && sudo ufw enable", "sudo ufw default deny incoming",
+    "sudo ufw default deny incoming && sudo ufw enable",
     "sudo dpkg-reconfigure --priority=low unattended-upgrades", "sudo systemctl reboot",
     "sudo dpkg --configure -a", "sudo do-release-upgrade",
     "sudo systemctl enable --now apt-daily.timer apt-daily-upgrade.timer",
@@ -83,12 +92,19 @@ NEEDED = {
     "packages": (("dpkg_health",),),
     "logins": (("recent_logins",),),
     "admins": (("sudo_group",),),
+    "programs": (("port_programs",),),
+    "startup": (("startup_files",),),
 }
-ESSENTIAL = set(NEEDED) - {"logins", "admins"}
+ESSENTIAL = set(NEEDED) - {"logins", "admins", "programs"}      # programs: see Scan.saw_everyone
 # A check cannot be ok while one of its own findings is in the report.
 BELONGS = {
     "firewall-off": "firewall", "firewall-open": "firewall", "exposed": "network",
-    "unknown-programs": "network", "next-start": "next-start", "security-updates": "updates",
+    "unknown-programs": "network", "program": "network", "file-changed": "programs",
+    "file-deleted": "programs", "hidden-place": "programs", "startup-editable": "startup",
+    "startup-lookalike": "startup", "auto-updates-stuck": "auto-updates", "remote-login-admin": "logins",
+    "disguised-program": "programs", "among-system-files": "programs", "remote-login-tunnel": "logins",
+    "unpackaged-service": "network", "editable-by-user": "programs", "old-version-running": "programs",
+    "next-start": "next-start", "security-updates": "updates",
     "update-list-old": "updates", "auto-updates-off": "auto-updates", "restart": "restart",
     "support-ended": "support", "broken-packages": "packages", "remote-login-public": "logins",
 }
@@ -100,6 +116,10 @@ class Scan:
     def __init__(self, observations: list):
         self.obs = {o["name"]: o for o in observations}
         self.answers: dict = {}
+        self.rows: list | None = None
+        self.by_port: dict | None = None
+        self.public: set | None = None
+        self.hosts: dict | None = None
 
     def text(self, name: str) -> str:
         o = self.obs.get(name) or {}
@@ -141,8 +161,83 @@ class Scan:
         if not interface:
             line = next((x.split() for x in self.lines("addresses")
                          if any(a.split("/")[0] == address.strip("[]") for a in x.split()[2:])), None)
-            interface = line[0] if line else "en"
-        return not re.match(r"(en|eth|wl|ww|tun|tap|wg|ppp|tailscale|bond|usb)", interface)
+            interface = line[0].split("@")[0] if line else "en"
+        return _bridge(interface)
+
+    def networks(self) -> list:
+        """(interface, IP version, address, first, last) for every address of this computer"""
+        out = []
+        for line in self.lines("addresses"):
+            words = line.split()
+            for w in words[2:]:
+                if "/" in w and (r := _range(w)):
+                    out.append((words[0].split("@")[0], r[0], _number(w.split("/")[0]), r[1], r[2]))
+        return out
+
+    def faces_the_internet(self, host: str | None = None) -> bool:
+        """Does this computer hold a public IPv4 address, and does this socket listen on it?"""
+        if self.public is None:
+            self.public = {(name, address) for name, version, address, *_ in self.networks()
+                           if version == "4" and not _bridge(name)
+                           and not any(low <= address <= high for _, low, high in _PRIVATE)}
+        public = self.public
+        if host is None or not public:
+            return bool(public)
+        address, _, interface = host.partition("%")
+        if interface:
+            return interface in {name for name, _ in public}
+        return address in ("*", "0.0.0.0", "[::]") or "." in address and _number(address) in {a for _, a in public}
+
+    def host(self, port: dict) -> str | None:
+        """Where the raw list says this port listens. None stands for one that is still to open."""
+        if self.hosts is None:
+            self.hosts = {s["line"]: s["host"] for s in self.sockets()[0]}
+        return self.hosts.get(port["line"])
+
+    # ---- programs ----
+
+    def saw_everyone(self) -> bool:
+        """Could the scan look at the programs of every account?"""
+        o = self.obs.get("port_programs") or {}
+        return o.get("status") == "ran" and "other accounts" not in (o.get("errors") or "")
+
+    def as_root(self) -> bool:
+        rules = self.obs.get("firewall_rules") or {}
+        ports = self.obs.get("listening_ports") or {}
+        return rules.get("status") == "ran" and rules.get("exit_code") == 0 and "-tulnp" in ports.get("command", "")
+
+    def startup(self) -> list:
+        """One dict per service that is out of the ordinary, None for a strange line."""
+        out = []
+        for line in self.lines("startup_files"):
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
+                row = None
+            out.append(row if isinstance(row, dict) and ("unit" in row or "ordinary" in row) else None)
+        return out
+
+    def programs(self) -> list:
+        """One dict per program and port. A line that is no JSON object is None."""
+        if self.rows is None:
+            self.rows = []
+            for line in self.lines("port_programs"):
+                try:
+                    row = json.loads(line)
+                except (ValueError, RecursionError):
+                    row = None
+                self.rows.append(row if isinstance(row, dict) else None)
+        return self.rows
+
+    def behind(self, s: dict) -> list:
+        if self.by_port is None:
+            self.by_port = {}
+            for r in filter(None, self.programs()):
+                self.by_port.setdefault(f"{r.get('proto')}/{r.get('port')}", []).append(r)
+        host = s["host"].split("%")[0].strip("[]").replace("*", "::")
+        rows = [r for r in self.by_port.get(f"{s['proto']}/{s['port']}", ())
+                if _same_address(r.get("address"), host)]
+        return [r for r in rows if not str(r.get("file", "")).endswith("/systemd")] or rows
 
     # ---- firewall ----
 
@@ -200,6 +295,85 @@ class Scan:
         return self.answers[key]
 
 
+def _bridge(interface: str) -> bool:
+    """One that only connects this computer with its own virtual machines and containers."""
+    return bool(re.match(r"(virbr|docker|br-|lxc|lxd|incus|vmnet|vboxnet|podman|cni-|waydroid)", interface))
+
+
+def _cable_or_wifi(interface: str) -> bool:
+    return bool(re.match(r"(en|eth|wl|ww|usb|bond)", interface))
+
+
+def _opened(wall: dict) -> list:
+    """Interfaces from which a rule accepts everything."""
+    out = []
+    for n, r in enumerate(wall["rules"] or []):
+        whole = re.fullmatch(r"Anywhere( on (\S+))?", r["to"]), re.fullmatch(r"Anywhere( on (\S+))?", r["from"])
+        if r["way"] == "IN" and r["accept"] and all(whole) and whole[0][2] != whole[1][2] and not any(
+                e["way"] == "IN" and not e["accept"] and e["to"] == e["from"] == "Anywhere"
+                and e["versions"] == r["versions"] for e in wall["rules"][:n]):
+            if not (whole[0][2] and whole[1][2]):
+                out.append(whole[0][2] or whole[1][2])
+    return out
+
+
+def _same_address(a, b: str) -> bool:
+    try:
+        return isinstance(a, str) and (":" in a) == (":" in b) and _number(a) == _number(b)
+    except (OSError, ValueError):
+        return False
+
+
+def _trustworthy(row: dict) -> bool:
+    """Shipped by the distribution, unchanged, and boxed into a service account."""
+    return row.get("seen") is True and row.get("intact") is True and row.get("state") == "same" \
+        and str(row.get("origin", "")).startswith("distribution") and row.get("changeable_by") == "root" \
+        and "runs" not in row and not row.get("inside") \
+        and (1 <= row.get("uid", 0) <= 999 or 61184 <= row.get("uid", 0) <= 65534)
+
+
+def _nobody_installed(row: dict) -> bool:
+    """Seen, not in a container or app store package, and in no package."""
+    if row.get("seen") is not True or row.get("inside") or str(row.get("file", "")).endswith("/docker-proxy"):
+        return False
+    script = row.get("runs")
+    return row.get("state") == "elsewhere" or script is not None and not script.startswith("/") \
+        or row.get("package") == "" and row.get("changeable_by") != "unknown"
+
+
+def _file_trouble(row: dict) -> str:
+    if row.get("seen") is not True or row.get("inside"):
+        return ""
+    state, package = row.get("state"), row.get("package")
+    if state == "deleted":
+        return "file-deleted"
+    if package and (state == "same" and row.get("intact") is False
+                    or state == "replaced" and row.get("intact_now") is False):
+        return "file-changed"
+    if package and state == "replaced":
+        return "old-version-running"
+    where = row.get("runs") or row.get("file") or ""
+    folders = where.split("/")
+    if package == "" and (folders[1:3] == ["dev", "shm"] or folders[1] in ("tmp", "var") and "tmp" in folders[1:3]
+                          and any(f.startswith(".") and not f.startswith(".mount_") for f in folders)):
+        return "hidden-place"
+    if package == "" and re.match(r"\[?(systemd-|kworker|kswapd|ksoftirqd|kthreadd|kblockd|khugepaged|kdevtmpfs|rcu_)",
+                                  folders[-1]):
+        return "disguised-program"
+    if row.get("uid") == 0 and row.get("changeable_by") not in ("root", "unknown"):
+        return "editable-by-user"
+    if package == "" and re.match(r"(/usr)?/(bin|sbin|lib|lib32|lib64|libexec)/", where):
+        return "among-system-files"
+    return ""
+
+
+def _root_uses_an_open_file(row: dict) -> bool:
+    """A start-up service whose unit file, or whose program while it runs as root,
+    another account could change."""
+    return row.get("changeable_by", "root") not in ("root", "unknown") and (
+        row.get("account") == "root" or row.get("changeable") not in row.get("runs", []))
+
+
 def _number(text: str) -> int:
     family = socket.AF_INET6 if ":" in text else socket.AF_INET
     return int.from_bytes(socket.inet_pton(family, text), "big")
@@ -255,7 +429,8 @@ def _columns(numbered: tuple) -> dict | None:
     here = [r for w in to.split()[:1] if (r := _range(re.sub(r"/(tcp|udp)$", "", w)))]
     profile = not here and not re.match(r"(Anywhere|\d[\d,:]*(/\w+)?)(\s|$)", to)
     versions = "46" if profile else (there or here)[0][0] if there or here else "6" if six else "4"
-    return {"to": to, "line": n, "accept": m[1] in ("ALLOW", "LIMIT"), "way": m[2] or "IN",
+    return {"to": " ".join(to.split()), "from": " ".join(source.split()), "line": n,
+            "accept": m[1] in ("ALLOW", "LIMIT"), "way": m[2] or "IN",
             "versions": versions, "ranges": there,
             # Something besides the sender's address decides, or the port is unclear.
             "extra": profile or bool(here) or " on " in to
@@ -317,6 +492,7 @@ def _ports(scan, report, findings, checks, bad) -> None:
     if strange and checks.get("network", {}).get("state") == "ok":
         bad.append("the port list has lines that make no sense, yet the network check is ok")
     wall = scan.firewall()
+    named = {p for f in findings if f.startswith("program:") for p in f.split(":")[-1].split(",")}
     for s in seen:
         entry = ledger.pop(s["line"], None)
         if entry is None or (entry["proto"], entry["port"]) != (s["proto"], s["port"]):
@@ -343,11 +519,19 @@ def _ports(scan, report, findings, checks, bad) -> None:
             else:
                 if scan.accepted(s, wall)[0]:
                     bad.append(f"port {s['port']} is called blocked, but a firewall rule lets it in")
+        elif result == "program":
+            if f"{s['proto']}/{s['port']}" not in named:
+                bad.append(f"port {s['port']} is marked as a known program, but there is no such finding")
         elif result.startswith("exposed:") or result in ("unknown-programs", "desktop-apps"):
             if not any(f == result or f.startswith(result + ":") for f in findings):
                 bad.append(f"port {s['port']} is marked {result}, but there is no such finding")
+        if result in ("expected", "exposed:web", "exposed:printing", "exposed:rpcbind") \
+                and any(map(_nobody_installed, scan.behind(s))):
+            bad.append(f"port {s['port']} is taken for something ordinary, but no package installed "
+                       "the program behind it")
         known = WELL_KNOWN.get((s["proto"], s["port"]))
-        if known and result not in (f"exposed:{known}", "blocked"):
+        if known and result not in (f"exposed:{known}", "blocked") \
+                and not (known == "rpcbind" and result == "program"):
             bad.append(f"port {s['port']} should be judged as {known}")
         if entry["reach"] == "some" and wall["rules"] is not None and wall["live"] and wall["on"]:
             if scan.accepted(s, wall)[1]:
@@ -384,11 +568,95 @@ def _missed(scan, findings, checks, bad) -> None:
     code = _codename(scan)
     today = _month(scan)
     if code in LAST_SUPPORTED and today:
-        must(today > LAST_SUPPORTED[code], "support-ended", "a system that is no longer supported")
+        if _pays_for_more(scan) and code in EXTENDED:
+            if today <= EXTENDED[code] and "support-ended" in findings:
+                bad.append("the report says support has ended, but this system gets extended updates")
+        else:
+            must(today > LAST_SUPPORTED[code], "support-ended", "a system that is no longer supported")
+    for row in filter(None, scan.programs()):
+        if trouble := _file_trouble(row):
+            must(True, trouble, f"something wrong with the file behind port {row.get('port')}")
+    startup = scan.startup()
+    told = {r.get("runs") or r.get("file") for r in filter(None, scan.programs())
+            if _file_trouble(r) == "editable-by-user"}
+    editable = sum(_root_uses_an_open_file(r) and r.get("changeable") not in told for r in filter(None, startup))
+    if editable and sum(f.startswith("startup-editable:") for f in findings) < min(editable, 8):
+        bad.append("something root starts can be changed by others, but the report does not say so")
+    if checks.get("startup", {}).get("state") in ("ok", "note") and (
+            None in startup or not any("ordinary" in r for r in startup if r)):
+        bad.append("the start-up check is ok, but its list was not read to the end")
+    login = _internet_login(scan)
+    must(login == "admin", "remote-login-admin", "an administrator logging in from the internet")
+    must(login == "other", "remote-login-public", "a login from the internet")
+    must(_tunnel_logins(scan), "remote-login-tunnel", "a login over a private network")
+    if wall["on"] and wall["live"] and wall["default"] != "allow":
+        here = {name for name, *_ in scan.networks()}
+        for name in _opened(wall):
+            must(name in here and not _bridge(name), f"interface-open:{name}", f"that everything is let in from {name}")
+    if None in scan.programs() and checks.get("programs", {}).get("state") == "ok":
+        bad.append("the program list has lines that make no sense, yet that check is ok")
+    if checks.get("programs", {}).get("state") == "ok":
+        if not scan.saw_everyone():
+            bad.append("the programs check is ok, but some programs could not be looked at")
+        if any(s["proto"] == "tcp" and not scan.behind(s) for s in scan.sockets()[0]):
+            bad.append("the programs check is ok, but an open port is missing from the program list")
     age = _list_age(scan)
-    if age is not None and age > 15 and "security-updates" not in findings \
-            and scan.complete("upgradable"):
+    if age is not None and age > 15 and "auto-updates-stuck" not in findings \
+            and "security-updates" not in findings and scan.complete("upgradable"):
         must(True, "update-list-old", "an update list more than 15 days old")
+    if age is not None and age > 7 and findings.get("security-updates", {}).get("severity") == "medium":
+        bad.append("updates are said to install themselves, but the list has not been refreshed for days")
+    if scan.text("dpkg_health").strip() and findings.get("security-updates", {}).get("severity") == "medium":
+        bad.append("updates are said to install themselves, but half-installed packages are in the way")
+
+
+def _internet_login(scan) -> str:
+    """admin, other or "": the most powerful account seen coming from the internet."""
+    members = re.fullmatch(r"sudo:[^:]*:\d+:(\S*)", scan.text("sudo_group"))
+    powerful = {"root", *(members[1].split(",") if members else ())}
+    seen = ""
+    for line in scan.lines("recent_logins"):
+        words = line.split()
+        if len(words) < 4 or words[0] in ("reboot", "wtmp"):
+            continue
+        address = next((r for w in words[1:4] if (r := _range(w)) and "/" not in w), None)
+        if address and _from_the_internet(address[0], address[1]):
+            seen = "admin" if seen == "admin" or words[0] in powerful else "other"
+    return seen
+
+
+def _pays_for_more(scan) -> bool:
+    """Signs of Ubuntu Pro: its repositories in the update list, or one of its packages in use."""
+    return bool(re.search(r"/\S*-(infra|apps)-security[, ]", scan.text("upgradable"))) or any(
+        str(r.get("origin", "")).startswith("distribution") and re.search(r"[+~]esm\d", str(r.get("version", "")))
+        for r in filter(None, scan.programs()))
+
+
+def _tunnel_logins(scan) -> bool:
+    """Did someone log in from a network that is neither a cable, Wi-Fi, nor virtual machines?"""
+    tunnels = [(v, low, high) for name, v, _, low, high in scan.networks()
+               if not _bridge(name) and not _cable_or_wifi(name) and name != "lo"]
+    for line in scan.lines("recent_logins"):
+        words = line.split()
+        if len(words) < 4 or words[0] in ("reboot", "wtmp"):
+            continue
+        address = next((r for w in words[1:4] if (r := _range(w)) and "/" not in w), None)
+        if address and any(v == address[0] and low <= address[1] <= high for v, low, high in tunnels):
+            return True
+    return False
+
+
+# Networks that are not the internet, written out by hand (IANA's special-purpose lists).
+# The ones kept for examples are left out: they stand for public addresses.
+_PRIVATE = [_range(n) for n in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+    "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/3")]
+
+
+def _from_the_internet(version: str, address: int) -> bool:
+    if version == "6":
+        return address >> 125 == 1                                       # 2000::/3
+    return not any(low <= address <= high for _, low, high in _PRIVATE)
 
 
 def _codename(scan) -> str:
@@ -414,6 +682,7 @@ def _witnesses(scan, findings, bad) -> None:
     """Every finding needs something in the raw output that shows it."""
     seen, _ = scan.sockets()
     outside = {f"{s['proto']}/{s['port']}" for s in seen if not s["local"]}
+    rows = {f"{r.get('proto')}/{r.get('port')}" for r in scan.programs() if r and r.get("seen") is True}
     enabled = scan.text("enabled_services")
     wall = scan.firewall()
     age = _list_age(scan)
@@ -429,7 +698,17 @@ def _witnesses(scan, findings, bad) -> None:
         "support-ended": lambda: _codename(scan) and _month(scan) >= LAST_SUPPORTED.get(_codename(scan), "0"),
         "support-ending": lambda: _codename(scan) in LAST_SUPPORTED,
         "broken-packages": lambda: scan.text("dpkg_health").strip(),
-        "remote-login-public": lambda: re.search(r"[\da-f]+[.:][\da-f]+", scan.text("recent_logins")),
+        "remote-login-public": lambda: _internet_login(scan) == "other",
+        "remote-login-admin": lambda: _internet_login(scan) == "admin",
+        "auto-updates-stuck": lambda: age is not None and age > 7
+        and '::Unattended-Upgrade "1"' in scan.text("auto_updates"),
+        "rule-without-effect": lambda: _shadowed(wall),
+        "remote-login-tunnel": lambda: _tunnel_logins(scan),
+        "remote-control": lambda: re.search(
+            r"^(teamviewerd|anydesk|rustdesk|nxserver|splashtop-streamer|SRStreamer|dwagent|chrome-remote-desktop"
+            r"|meshagent|connectwisecontrol|screenconnect|supremo)\S*\.service ",
+            scan.text("enabled_services") + "\n" + scan.text("active_services"), re.M),
+        "startup-by-hand": lambda: any(r.get("package") == "" for r in filter(None, scan.startup())),
         "several-admins": lambda: scan.text("sudo_group").count(",") >= 1,
         "planted-text": lambda: True, "odd-output": lambda: True,
         "desktop-apps": lambda: bool(outside),
@@ -440,6 +719,20 @@ def _witnesses(scan, findings, bad) -> None:
             ok = bool(outside)
         elif kind == "unknown-programs":
             ok = set(rest.split(",")) <= outside
+        elif kind == "program":
+            ok = set(rest.split(":")[-1].split(",")) <= outside & rows
+        elif kind in ("startup-editable", "startup-lookalike"):
+            ok = any(r.get("unit") == rest and (_root_uses_an_open_file(r) if kind == "startup-editable"
+                                                else r.get("package") == "") for r in filter(None, scan.startup()))
+        elif kind == "unpackaged-service":
+            ok = any(_nobody_installed(r) for r in filter(None, scan.programs())
+                     if f"{r.get('proto')}/{r.get('port')}" == rest.split(":")[-1])
+        elif kind == "interface-open":
+            ok = rest in _opened(wall)
+        elif kind in ("file-changed", "file-deleted", "editable-by-user", "old-version-running", "hidden-place",
+                      "disguised-program", "among-system-files"):
+            ok = any(_file_trouble(r) == kind and f"{r.get('proto')}/{r.get('port')}" in rest.split(",")
+                     for r in filter(None, scan.programs()))
         elif kind == "next-start":
             ok = any(re.search(rf"^{re.escape(u)}(\.service)?\s+enabled", enabled, re.M)
                      for u in UNITS)
@@ -449,8 +742,56 @@ def _witnesses(scan, findings, bad) -> None:
             bad.append(f"nothing in the scan shows '{f['title']}'")
 
 
-def _severity_ok(f: dict, ports: list, scan) -> bool:
+def _shadowed(wall: dict) -> bool:
+    """Is there a blocking rule that comes after one accepting the same or more?"""
+    def reach(rule):
+        ports = re.search(r"([\d,:]+)?(?:/(tcp|udp))?$", rule["to"].replace("Anywhere", "").strip())
+        ranges = [[int(x) for x in p.split(":")] for p in (ports[1] or "0:65535").split(",")]
+        return ports[2], [(r[0], r[-1]) for r in ranges]
+
+    rules = [r for r in wall["rules"] or [] if r["way"] == "IN" and not r["extra"]]
+    for n, late in enumerate(rules):
+        for early in rules[:n]:
+            if late["accept"] or not early["accept"] or late["versions"] != early["versions"]:
+                continue
+            (proto, ports), (wide, more) = reach(late), reach(early)
+            if (wide is None or wide == proto) \
+                    and all(any(a <= x and y <= b for a, b in more) for x, y in ports) \
+                    and (not early["ranges"] or late["ranges"] and all(
+                        any(v == w and a <= x and y <= b for w, a, b in early["ranges"])
+                        for v, x, y in late["ranges"])):
+                return True
+    return False
+
+
+def _severity_ok(f: dict, report: dict, scan) -> bool:
     kind, _, rest = f["id"].partition(":")
+    ports, severity = report["ports"], f["severity"]
+
+    def after_reach(base: str, here: list) -> str:
+        """One step down when not everyone gets in, one up from medium when the internet does."""
+        open_ones = [p for p in here if p["reach"] == "everyone"]
+        if not open_ones:
+            return LEVELS[max(0, LEVELS.index(base) - 1)]
+        if base in ("medium", "high") and any(scan.faces_the_internet(scan.host(p)) for p in open_ones):
+            return LEVELS[LEVELS.index(base) + 1]
+        return base
+
+    if kind in ("firewall-off", "firewall-open"):
+        return severity == ("high" if scan.faces_the_internet() else "medium")
+    if kind == "interface-open":
+        return severity == ("medium" if _cable_or_wifi(rest) else "low")
+    if kind == "among-system-files":
+        rows = [r for r in filter(None, scan.programs()) if _file_trouble(r) == kind
+                and f"{r.get('proto')}/{r.get('port')}" in rest.split(",")]
+        reached = {(p["proto"], p["port"], p["address"].replace("*", "::")) for p in ports
+                   if p["reach"] not in ("", "nobody")}
+        loud = any(r.get("uid") == 0 and (r["proto"], r["port"], r["address"]) in reached for r in rows)
+        return severity == ("high" if loud else "medium")
+    if kind == "remote-login-tunnel":
+        disguise = any(o["id"].startswith(("disguised-program", "hidden-place", "startup-lookalike"))
+                       for o in report["findings"])
+        return severity == ("high" if disguise else "info")
     if kind in ("exposed", "next-start"):
         if rest == "ssh":
             text = scan.text("ssh_settings")
@@ -466,15 +807,23 @@ def _severity_ok(f: dict, ports: list, scan) -> bool:
             base = EXPOSED.get(rest)
         if base is None:
             return False
-        lower = LEVELS[max(0, LEVELS.index(base) - 1)]
         if kind == "next-start":
-            return f["severity"] in (base, lower)
-        everyone = any(p["reach"] == "everyone" for p in ports if p["result"] == f["id"])
-        return f["severity"] == (base if everyone else lower)
+            higher = after_reach(base, [{"reach": "everyone", "line": 0}])
+            return severity in (higher if scan.faces_the_internet() else base, LEVELS[max(0, LEVELS.index(base) - 1)])
+        return severity == after_reach(base, [p for p in ports if p["result"] == f["id"]])
     if kind == "unknown-programs":
-        everyone = any(p["reach"] == "everyone" for p in ports if p["result"] == kind)
-        return f["severity"] == ("medium" if everyone else "low")
-    return f["severity"] in FIXED.get(kind, set())
+        return severity == after_reach("medium", [p for p in ports if p["result"] == kind])
+    if kind == "unpackaged-service":
+        return severity in {after_reach("medium", [p]) for p in ports
+                            if f"{p['proto']}/{p['port']}" == rest.split(":")[-1]}
+    if kind == "program":
+        places = set(rest.split(":")[-1].split(","))
+        here = [p for p in ports if p["result"] == "program" and f"{p['proto']}/{p['port']}" in places]
+        lines = {p["line"] for p in here}
+        rows = [r for s in scan.sockets()[0] if s["line"] in lines for r in scan.behind(s)]
+        base = "low" if rows and all(map(_trustworthy, rows)) else "medium"
+        return severity == after_reach(base, here)
+    return severity in FIXED.get(kind, set())
 
 
 def _verdict(report, bad) -> None:
@@ -483,9 +832,10 @@ def _verdict(report, bad) -> None:
     if levels != sorted(levels, key=LEVELS.index, reverse=True):
         bad.append("the findings are not in order of severity")
     for f in report["findings"]:
-        if not _severity_ok(f, report["ports"], scan):
+        if not _severity_ok(f, report, scan):
             bad.append(f"the severity of '{f['title']}' does not follow the rules")
-    gaps = [c for c in report["checks"] if c["state"] == "unknown" and c["id"] in ESSENTIAL]
+    essential = ESSENTIAL | ({"programs"} if scan.saw_everyone() or scan.as_root() else set())
+    gaps = [c for c in report["checks"] if c["state"] == "unknown" and c["id"] in essential]
     expected = "at_risk" if {"critical", "high"} & set(levels) else \
         "needs_attention" if "medium" in levels else "incomplete" if gaps else "good"
     if report["overall"] != expected:

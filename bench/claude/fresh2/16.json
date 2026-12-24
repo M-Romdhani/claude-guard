@@ -1,0 +1,233 @@
+[
+ {
+  "name": "clock",
+  "description": "Current time, so the same scan always gives the same report",
+  "command": "date -u +%s",
+  "output": "1794944907",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "kernel",
+  "description": "Running kernel version",
+  "command": "uname -r",
+  "output": "5.15.0-179-generic",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "os_release",
+  "description": "Distribution and version",
+  "command": "cat /etc/os-release",
+  "output": "PRETTY_NAME=\"Ubuntu 22.04.5 LTS\"\nVERSION_CODENAME=jammy\nID=ubuntu\nUBUNTU_CODENAME=jammy",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "addresses",
+  "description": "Network interfaces and their addresses",
+  "command": "ip -brief address show",
+  "output": "lo               UNKNOWN        127.0.0.1/8 ::1/128 \nenp3s0           UP             192.168.0.20/24 metric 100 fe80::200:5eff:fe00:5314/64 ",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "listening_ports",
+  "description": "Sockets the machine is listening on. Addresses on 127.0.0.1/::1 are local-only; 0.0.0.0/[::] are reachable from the network.",
+  "command": "ss -tulnp",
+  "output": "Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess\nudp   UNCONN 0      0            127.0.0.53%lo:53          0.0.0.0:*    users:((\"systemd-resolve\",pid=781,fd=13))\nudp   UNCONN 0      0      192.168.0.20%enp3s0:68          0.0.0.0:*    users:((\"systemd-network\",pid=779,fd=20))\nudp   UNCONN 0      0           192.168.0.255:137          0.0.0.0:*    users:((\"nmbd\",pid=231829,fd=16))\nudp   UNCONN 0      0            192.168.0.20:137          0.0.0.0:*    users:((\"nmbd\",pid=231829,fd=15))\nudp   UNCONN 0      0                 0.0.0.0:137          0.0.0.0:*    users:((\"nmbd\",pid=231829,fd=13))\nudp   UNCONN 0      0           192.168.0.255:138          0.0.0.0:*    users:((\"nmbd\",pid=231829,fd=18))\nudp   UNCONN 0      0            192.168.0.20:138          0.0.0.0:*    users:((\"nmbd\",pid=231829,fd=17))\nudp   UNCONN 0      0                 0.0.0.0:138          0.0.0.0:*    users:((\"nmbd\",pid=231829,fd=14))\nudp   UNCONN 0      0                0.0.0.0:1900          0.0.0.0:*    users:((\"Plex Media Serv\",pid=1032,fd=88))\nudp   UNCONN 0      0               0.0.0.0:32410          0.0.0.0:*    users:((\"Plex Media Serv\",pid=1032,fd=91))\nudp   UNCONN 0      0               0.0.0.0:32412          0.0.0.0:*    users:((\"Plex Media Serv\",pid=1032,fd=90))\nudp   UNCONN 0      0               0.0.0.0:32413          0.0.0.0:*    users:((\"Plex Media Serv\",pid=1032,fd=92))\nudp   UNCONN 0      0               0.0.0.0:32414          0.0.0.0:*    users:((\"Plex Media Serv\",pid=1032,fd=93))\ntcp   LISTEN 0      4096         127.0.0.53%lo:53          0.0.0.0:*    users:((\"systemd-resolve\",pid=781,fd=14))\ntcp   LISTEN 0      128                0.0.0.0:22          0.0.0.0:*    users:((\"sshd\",pid=214907,fd=3))\ntcp   LISTEN 0      50                0.0.0.0:139          0.0.0.0:*    users:((\"smbd\",pid=231846,fd=48))\ntcp   LISTEN 0      50                0.0.0.0:445          0.0.0.0:*    users:((\"smbd\",pid=231846,fd=47))\ntcp   LISTEN 0      1024          127.0.0.1:32401          0.0.0.0:*    users:((\"Plex Media Serv\",pid=1032,fd=60))\ntcp   LISTEN 0      1024          127.0.0.1:32600          0.0.0.0:*    users:((\"Plex Tuner Serv\",pid=1388,fd=15))\ntcp   LISTEN 0      5             127.0.0.1:41953          0.0.0.0:*    users:((\"Plex Script Hos\",pid=1207,fd=3))\ntcp   LISTEN 0      128                   [::]:22             [::]:*    users:((\"sshd\",pid=214907,fd=4))\ntcp   LISTEN 0      50                   [::]:139             [::]:*    users:((\"smbd\",pid=231846,fd=46))\ntcp   LISTEN 0      50                   [::]:445             [::]:*    users:((\"smbd\",pid=231846,fd=45))\ntcp   LISTEN 0      4096                   *:4533                *:*    users:((\"navidrome\",pid=1019,fd=9))\ntcp   LISTEN 0      1024                  *:32400                *:*    users:((\"Plex Media Serv\",pid=1032,fd=58))\ntcp   LISTEN 0      4096                  *:51413                *:*    users:((\"snap-refresh-he\",pid=402277,fd=7))",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_rules",
+  "description": "Live ufw rule set (needs root; may be denied)",
+  "command": "ufw status verbose",
+  "output": "Status: active\nLogging: on (low)\nDefault: deny (incoming), allow (outgoing), disabled (routed)\nNew profiles: skip\n\nTo                         Action      From\n--                         ------      ----\n22/tcp                     ALLOW IN    Anywhere                   # band uploads\n137,138/udp (Samba)        ALLOW IN    192.168.0.0/24             # music share\n139,445/tcp (Samba)        ALLOW IN    192.168.0.0/24             # music share\n32400/tcp                  ALLOW IN    Anywhere                   # plex\n4533/tcp                   ALLOW IN    192.168.0.0/24             # navidrome\n51413/tcp                  ALLOW IN    Anywhere                  \n22/tcp (v6)                ALLOW IN    Anywhere (v6)              # band uploads\n32400/tcp (v6)             ALLOW IN    Anywhere (v6)              # plex\n51413/tcp (v6)             ALLOW IN    Anywhere (v6)             ",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "firewall_config",
+  "description": "Whether ufw is set to be on, and what it does by default",
+  "command": "cat /etc/ufw/ufw.conf /etc/default/ufw",
+  "output": "# /etc/ufw/ufw.conf\nENABLED=yes\nLOGLEVEL=low\nIPV6=yes\nDEFAULT_INPUT_POLICY=\"DROP\"\nDEFAULT_OUTPUT_POLICY=\"ACCEPT\"",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "ssh_settings",
+  "description": "Effective SSH server settings (needs root; may be denied)",
+  "command": "sshd -T",
+  "output": "port 22\npermitrootlogin no\npasswordauthentication yes\nkbdinteractiveauthentication no\npermitemptypasswords no",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "dpkg_health",
+  "description": "Half-installed packages (empty output = healthy)",
+  "command": "dpkg -C",
+  "output": "",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "upgradable",
+  "description": "Packages with pending updates",
+  "command": "apt list --upgradable",
+  "output": "Listing...\nalsa-ucm-conf/jammy-updates 1.2.6.3-1ubuntu1.13 all [upgradable from: 1.2.6.3-1ubuntu1.12]\nplexmediaserver/public 1.43.1.10611-1e34174b1 amd64 [upgradable from: 1.41.9.9961-46083195d]\npython3-software-properties/jammy-updates 0.99.22.10 all [upgradable from: 0.99.22.9]\nsoftware-properties-common/jammy-updates 0.99.22.10 all [upgradable from: 0.99.22.9]",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "WARNING: apt does not have a stable CLI interface. Use with caution in scripts.",
+  "truncated": false
+ },
+ {
+  "name": "apt_freshness",
+  "description": "When the update list was last refreshed",
+  "command": "stat -c %Y %n /var/lib/apt/periodic/update-success-stamp /var/lib/apt/lists",
+  "output": "1794920575 /var/lib/apt/periodic/update-success-stamp\n1794920571 /var/lib/apt/lists",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "reboot_required",
+  "description": "Pending-reboot marker",
+  "command": "cat /var/run/reboot-required",
+  "output": "*** System restart required ***",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "reboot_packages",
+  "description": "Packages waiting for that reboot",
+  "command": "cat /var/run/reboot-required.pkgs",
+  "output": "linux-image-5.15.0-181-generic\nlinux-base\nlinux-image-5.15.0-183-generic\nlinux-base\nlibc6\nlinux-image-5.15.0-186-generic\nlinux-base\ndbus\nlinux-image-5.15.0-188-generic\nlinux-base\nlinux-image-5.15.0-191-generic\nlinux-base",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "auto_updates",
+  "description": "Automatic update settings, all files merged",
+  "command": "apt-config dump APT::Periodic",
+  "output": "APT::Periodic \"\";\nAPT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"1\";",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "sudo_group",
+  "description": "Accounts holding sudo rights",
+  "command": "getent group sudo",
+  "output": "sudo:x:27:hannah,band",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "lan_neighbours",
+  "description": "Other devices seen on the local network",
+  "command": "ip neigh show",
+  "output": "192.168.0.1 dev enp3s0 lladdr 00:00:5e:00:53:01 REACHABLE\n192.168.0.34 dev enp3s0 lladdr 00:00:5e:00:53:22 REACHABLE\n192.168.0.41 dev enp3s0 lladdr 00:00:5e:00:53:29 STALE\n192.168.0.57 dev enp3s0 lladdr 7e:20:b4:5d:91:0a STALE",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "recent_logins",
+  "description": "Recent login history, with addresses",
+  "command": "last -i -n 20",
+  "output": "hannah   pts/0        192.168.0.34     Tue Nov 17 19:31   still logged in\nband     pts/0        198.51.100.23    Mon Nov 16 21:07 - 21:29  (00:22)\nband     pts/0        203.0.113.88     Sat Nov 14 18:40 - 19:02  (00:22)\nhannah   pts/0        192.168.0.34     Thu Nov 12 20:15 - 20:38  (00:23)\nband     pts/0        198.51.100.23    Tue Nov 10 21:12 - 21:50  (00:38)\nband     pts/0        192.0.2.146      Sun Nov  8 04:41 - 04:53  (00:12)\nband     pts/0        192.0.2.146      Sat Nov  7 23:58 - 23:58  (00:00)\nband     pts/0        203.0.113.88     Thu Nov  5 19:03 - 19:30  (00:27)\nband     pts/0        198.51.100.23    Mon Nov  2 21:20 - 21:39  (00:19)\nhannah   pts/0        192.168.0.34     Sun Nov  1 16:44 - 17:35  (00:51)\nband     pts/0        203.0.113.88     Thu Oct 29 18:55 - 19:29  (00:34)\nband     pts/0        198.51.100.23    Mon Oct 26 21:31 - 21:47  (00:16)\nband     pts/0        203.0.113.88     Thu Oct 22 19:10 - 19:35  (00:25)\nhannah   pts/0        192.168.0.34     Sun Oct 18 11:26 - 12:36  (01:10)\nband     pts/0        198.51.100.23    Thu Oct 15 20:48 - 21:29  (00:41)\nband     pts/0        203.0.113.88     Thu Oct  8 19:06 - 19:24  (00:18)\nband     pts/0        198.51.100.23    Mon Oct  5 21:15 - 21:44  (00:29)\nhannah   pts/0        192.168.0.34     Sun Sep 27 14:02 - 15:37  (01:35)\nband     pts/0        198.51.100.23    Thu Sep 24 20:57 - 21:30  (00:33)\nband     pts/0        203.0.113.88     Thu Sep 17 19:21 - 19:45  (00:24)\n\nwtmp begins Wed Aug 14 17:20:06 2024",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "enabled_services",
+  "description": "Services, sockets and timers set to start automatically at next boot. One listed here but NOT currently listening may still open a network port after a reboot.",
+  "command": "systemctl list-unit-files --type=service,socket,timer --state=enabled --no-pager --no-legend",
+  "output": "apparmor.service                         enabled enabled\napport.service                           enabled enabled\nblk-availability.service                 enabled enabled\nconsole-setup.service                    enabled enabled\ncron.service                             enabled enabled\ndmesg.service                            enabled enabled\ne2scrub_reap.service                     enabled enabled\nfinalrd.service                          enabled enabled\ngetty@.service                           enabled enabled\ngrub-common.service                      enabled enabled\ngrub-initrd-fallback.service             enabled enabled\nhdd-spindown.service                     enabled enabled\nirqbalance.service                       enabled enabled\nkeyboard-setup.service                   enabled enabled\nlvm2-monitor.service                     enabled enabled\nModemManager.service                     enabled enabled\nmultipathd.service                       enabled enabled\nnavidrome.service                        enabled enabled\nnetworkd-dispatcher.service              enabled enabled\nnmbd.service                             enabled enabled\nplexmediaserver.service                  enabled enabled\nrsyslog.service                          enabled enabled\nsecureboot-db.service                    enabled enabled\nsetvtrgb.service                         enabled enabled\nsmbd.service                             enabled enabled\nsnapd-refresh-helper.service             enabled enabled\nsnapd.apparmor.service                   enabled enabled\nsnapd.autoimport.service                 enabled enabled\nsnapd.core-fixup.service                 enabled enabled\nsnapd.recovery-chooser-trigger.service   enabled enabled\nsnapd.seeded.service                     enabled enabled\nsnapd.service                            enabled enabled\nsnapd.system-shutdown.service            enabled enabled\nssh.service                              enabled enabled\nsystemd-networkd-wait-online.service     enabled enabled\nsystemd-networkd.service                 enabled enabled\nsystemd-pstore.service                   enabled enabled\nsystemd-resolved.service                 enabled enabled\nsystemd-timesyncd.service                enabled enabled\nthermald.service                         enabled enabled\nudisks2.service                          enabled enabled\nufw.service                              enabled enabled\nunattended-upgrades.service              enabled enabled\ndm-event.socket                          enabled enabled\nlvm2-lvmpolld.socket                     enabled enabled\nmultipathd.socket                        enabled enabled\nsnapd.socket                             enabled enabled\nsystemd-networkd.socket                  enabled enabled\napt-daily-upgrade.timer                  enabled enabled\napt-daily.timer                          enabled enabled\ndpkg-db-backup.timer                     enabled enabled\ne2scrub_all.timer                        enabled enabled\nfstrim.timer                             enabled enabled\nfwupd-refresh.timer                      enabled enabled\nlogrotate.timer                          enabled enabled\nman-db.timer                             enabled enabled\nmotd-news.timer                          enabled enabled\nsnapd.snap-repair.timer                  enabled enabled\nupdate-notifier-download.timer           enabled enabled\nupdate-notifier-motd.timer               enabled enabled",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "active_services",
+  "description": "Services and sockets running now",
+  "command": "systemctl list-units --type=service,socket --state=active --no-pager --no-legend --plain",
+  "output": "apparmor.service                         loaded active exited    Load AppArmor profiles\nconsole-setup.service                    loaded active exited    Set console font and keymap\ncron.service                             loaded active running   Regular background program processing daemon\ndbus.service                             loaded active running   D-Bus System Message Bus\ngetty@tty1.service                       loaded active running   Getty on tty1\nhdd-spindown.service                     loaded active exited    Spin down the music disk when idle\nirqbalance.service                       loaded active running   irqbalance daemon\nkeyboard-setup.service                   loaded active exited    Set the console keyboard layout\nModemManager.service                     loaded active running   Modem Manager\nmultipathd.service                       loaded active running   Device-Mapper Multipath Device Controller\nnavidrome.service                        loaded active running   Navidrome Music Server and Streamer\nnetworkd-dispatcher.service              loaded active running   Dispatcher daemon for systemd-networkd\nnmbd.service                             loaded active running   Samba NMB Daemon\nplexmediaserver.service                  loaded active running   Plex Media Server\npolkit.service                           loaded active running   Authorization Manager\nrsyslog.service                          loaded active running   System Logging Service\nsmbd.service                             loaded active running   Samba SMB Daemon\nsnapd-refresh-helper.service             loaded active running   Snap Daemon refresh helper\nsnapd.seeded.service                     loaded active exited    Wait until snapd is fully seeded\nsnapd.service                            loaded active running   Snap Daemon\nssh.service                              loaded active running   OpenBSD Secure Shell server\nsystemd-journald.service                 loaded active running   Journal Service\nsystemd-logind.service                   loaded active running   User Login Management\nsystemd-networkd-wait-online.service     loaded active exited    Wait for Network to be Configured\nsystemd-networkd.service                 loaded active running   Network Configuration\nsystemd-random-seed.service              loaded active exited    Load/Save OS Random Seed\nsystemd-resolved.service                 loaded active running   Network Name Resolution\nsystemd-sysctl.service                   loaded active exited    Apply Kernel Variables\nsystemd-timesyncd.service                loaded active running   Network Time Synchronization\nsystemd-tmpfiles-setup.service           loaded active exited    Create Volatile Files and Directories\nsystemd-udevd.service                    loaded active running   Rule-based Manager for Device Events and Files\nsystemd-user-sessions.service            loaded active exited    Permit User Sessions\nthermald.service                         loaded active running   Thermal Daemon Service\nudisks2.service                          loaded active running   Disk Manager\nufw.service                              loaded active exited    Uncomplicated firewall\nunattended-upgrades.service              loaded active running   Unattended Upgrades Shutdown\nuser@1000.service                        loaded active running   User Manager for UID 1000\ndbus.socket                              loaded active running   D-Bus System Message Bus Socket\ndm-event.socket                          loaded active listening Device-mapper event daemon FIFOs\nlvm2-lvmpolld.socket                     loaded active listening LVM2 poll daemon socket\nmultipathd.socket                        loaded active running   multipathd control socket\nsnapd.socket                             loaded active running   Socket activation for snappy daemon\nsystemd-journald.socket                  loaded active running   Journal Socket\nsystemd-networkd.socket                  loaded active running   Network Service Netlink Socket\nsystemd-udevd-control.socket             loaded active running   udev Control Socket\nsystemd-udevd-kernel.socket              loaded active running   udev Kernel Socket",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "port_programs",
+  "description": "The program behind each open port: which file it runs, which package installed that file, whether the file is still as installed, and who could change it. Programs of other accounts need administrator rights.",
+  "command": "read /proc and the package database",
+  "output": "{\"proto\": \"udp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"systemd-resolve\", \"seen\": true, \"pid\": 781, \"uid\": 102, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd\", \"version\": \"249.11-0ubuntu3.19\", \"intact\": true, \"about\": \"system and service manager\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"192.168.0.20\", \"port\": 68, \"account\": \"systemd-network\", \"seen\": true, \"pid\": 779, \"uid\": 101, \"file\": \"/usr/lib/systemd/systemd-networkd\", \"unit\": \"systemd-networkd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd\", \"version\": \"249.11-0ubuntu3.19\", \"intact\": true, \"about\": \"system and service manager\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"192.168.0.255\", \"port\": 137, \"account\": \"root\", \"seen\": true, \"pid\": 231829, \"uid\": 0, \"file\": \"/usr/sbin/nmbd\", \"unit\": \"nmbd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"samba\", \"version\": \"2:4.15.13+dfsg-0ubuntu1.12\", \"intact\": true, \"about\": \"SMB/CIFS file, print, and login server for Unix\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"192.168.0.20\", \"port\": 137, \"account\": \"root\", \"seen\": true, \"pid\": 231829, \"uid\": 0, \"file\": \"/usr/sbin/nmbd\", \"unit\": \"nmbd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"samba\", \"version\": \"2:4.15.13+dfsg-0ubuntu1.12\", \"intact\": true, \"about\": \"SMB/CIFS file, print, and login server for Unix\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 137, \"account\": \"root\", \"seen\": true, \"pid\": 231829, \"uid\": 0, \"file\": \"/usr/sbin/nmbd\", \"unit\": \"nmbd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"samba\", \"version\": \"2:4.15.13+dfsg-0ubuntu1.12\", \"intact\": true, \"about\": \"SMB/CIFS file, print, and login server for Unix\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"192.168.0.255\", \"port\": 138, \"account\": \"root\", \"seen\": true, \"pid\": 231829, \"uid\": 0, \"file\": \"/usr/sbin/nmbd\", \"unit\": \"nmbd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"samba\", \"version\": \"2:4.15.13+dfsg-0ubuntu1.12\", \"intact\": true, \"about\": \"SMB/CIFS file, print, and login server for Unix\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"192.168.0.20\", \"port\": 138, \"account\": \"root\", \"seen\": true, \"pid\": 231829, \"uid\": 0, \"file\": \"/usr/sbin/nmbd\", \"unit\": \"nmbd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"samba\", \"version\": \"2:4.15.13+dfsg-0ubuntu1.12\", \"intact\": true, \"about\": \"SMB/CIFS file, print, and login server for Unix\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 138, \"account\": \"root\", \"seen\": true, \"pid\": 231829, \"uid\": 0, \"file\": \"/usr/sbin/nmbd\", \"unit\": \"nmbd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"samba\", \"version\": \"2:4.15.13+dfsg-0ubuntu1.12\", \"intact\": true, \"about\": \"SMB/CIFS file, print, and login server for Unix\", \"origin\": \"distribution\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 1900, \"account\": \"plex\", \"seen\": true, \"pid\": 1032, \"uid\": 998, \"file\": \"/usr/lib/plexmediaserver/Plex Media Server\", \"unit\": \"plexmediaserver.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"plexmediaserver\", \"version\": \"1.41.9.9961-46083195d\", \"intact\": true, \"about\": \"Plex organizes all of your personal media so you can easily access and enjoy it.\", \"origin\": \"another repository\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 32410, \"account\": \"plex\", \"seen\": true, \"pid\": 1032, \"uid\": 998, \"file\": \"/usr/lib/plexmediaserver/Plex Media Server\", \"unit\": \"plexmediaserver.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"plexmediaserver\", \"version\": \"1.41.9.9961-46083195d\", \"intact\": true, \"about\": \"Plex organizes all of your personal media so you can easily access and enjoy it.\", \"origin\": \"another repository\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 32412, \"account\": \"plex\", \"seen\": true, \"pid\": 1032, \"uid\": 998, \"file\": \"/usr/lib/plexmediaserver/Plex Media Server\", \"unit\": \"plexmediaserver.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"plexmediaserver\", \"version\": \"1.41.9.9961-46083195d\", \"intact\": true, \"about\": \"Plex organizes all of your personal media so you can easily access and enjoy it.\", \"origin\": \"another repository\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 32413, \"account\": \"plex\", \"seen\": true, \"pid\": 1032, \"uid\": 998, \"file\": \"/usr/lib/plexmediaserver/Plex Media Server\", \"unit\": \"plexmediaserver.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"plexmediaserver\", \"version\": \"1.41.9.9961-46083195d\", \"intact\": true, \"about\": \"Plex organizes all of your personal media so you can easily access and enjoy it.\", \"origin\": \"another repository\"}\n{\"proto\": \"udp\", \"address\": \"0.0.0.0\", \"port\": 32414, \"account\": \"plex\", \"seen\": true, \"pid\": 1032, \"uid\": 998, \"file\": \"/usr/lib/plexmediaserver/Plex Media Server\", \"unit\": \"plexmediaserver.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"plexmediaserver\", \"version\": \"1.41.9.9961-46083195d\", \"intact\": true, \"about\": \"Plex organizes all of your personal media so you can easily access and enjoy it.\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.53\", \"port\": 53, \"account\": \"systemd-resolve\", \"seen\": true, \"pid\": 781, \"uid\": 102, \"file\": \"/usr/lib/systemd/systemd-resolved\", \"unit\": \"systemd-resolved.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"systemd\", \"version\": \"249.11-0ubuntu3.19\", \"intact\": true, \"about\": \"system and service manager\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 214907, \"uid\": 0, \"file\": \"/usr/sbin/sshd\", \"unit\": \"ssh.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"openssh-server\", \"version\": \"1:8.9p1-3ubuntu0.16\", \"intact\": true, \"about\": \"secure shell (SSH) server, for secure access from remote machines\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 139, \"account\": \"root\", \"seen\": true, \"pid\": 231846, \"uid\": 0, \"file\": \"/usr/sbin/smbd\", \"unit\": \"smbd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"samba\", \"version\": \"2:4.15.13+dfsg-0ubuntu1.12\", \"intact\": true, \"about\": \"SMB/CIFS file, print, and login server for Unix\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"0.0.0.0\", \"port\": 445, \"account\": \"root\", \"seen\": true, \"pid\": 231846, \"uid\": 0, \"file\": \"/usr/sbin/smbd\", \"unit\": \"smbd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"samba\", \"version\": \"2:4.15.13+dfsg-0ubuntu1.12\", \"intact\": true, \"about\": \"SMB/CIFS file, print, and login server for Unix\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 32401, \"account\": \"plex\", \"seen\": true, \"pid\": 1032, \"uid\": 998, \"file\": \"/usr/lib/plexmediaserver/Plex Media Server\", \"unit\": \"plexmediaserver.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"plexmediaserver\", \"version\": \"1.41.9.9961-46083195d\", \"intact\": true, \"about\": \"Plex organizes all of your personal media so you can easily access and enjoy it.\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 32600, \"account\": \"plex\", \"seen\": true, \"pid\": 1388, \"uid\": 998, \"file\": \"/usr/lib/plexmediaserver/Plex Tuner Service\", \"unit\": \"plexmediaserver.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"plexmediaserver\", \"version\": \"1.41.9.9961-46083195d\", \"intact\": true, \"about\": \"Plex organizes all of your personal media so you can easily access and enjoy it.\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"127.0.0.1\", \"port\": 41953, \"account\": \"plex\", \"seen\": true, \"pid\": 1207, \"uid\": 998, \"file\": \"/usr/lib/plexmediaserver/Plex Script Host\", \"unit\": \"plexmediaserver.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"plexmediaserver\", \"version\": \"1.41.9.9961-46083195d\", \"intact\": true, \"about\": \"Plex organizes all of your personal media so you can easily access and enjoy it.\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 22, \"account\": \"root\", \"seen\": true, \"pid\": 214907, \"uid\": 0, \"file\": \"/usr/sbin/sshd\", \"unit\": \"ssh.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"openssh-server\", \"version\": \"1:8.9p1-3ubuntu0.16\", \"intact\": true, \"about\": \"secure shell (SSH) server, for secure access from remote machines\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 139, \"account\": \"root\", \"seen\": true, \"pid\": 231846, \"uid\": 0, \"file\": \"/usr/sbin/smbd\", \"unit\": \"smbd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"samba\", \"version\": \"2:4.15.13+dfsg-0ubuntu1.12\", \"intact\": true, \"about\": \"SMB/CIFS file, print, and login server for Unix\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 445, \"account\": \"root\", \"seen\": true, \"pid\": 231846, \"uid\": 0, \"file\": \"/usr/sbin/smbd\", \"unit\": \"smbd.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"samba\", \"version\": \"2:4.15.13+dfsg-0ubuntu1.12\", \"intact\": true, \"about\": \"SMB/CIFS file, print, and login server for Unix\", \"origin\": \"distribution\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 4533, \"account\": \"navidrome\", \"seen\": true, \"pid\": 1019, \"uid\": 997, \"file\": \"/opt/navidrome/navidrome\", \"unit\": \"navidrome.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 32400, \"account\": \"plex\", \"seen\": true, \"pid\": 1032, \"uid\": 998, \"file\": \"/usr/lib/plexmediaserver/Plex Media Server\", \"unit\": \"plexmediaserver.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"plexmediaserver\", \"version\": \"1.41.9.9961-46083195d\", \"intact\": true, \"about\": \"Plex organizes all of your personal media so you can easily access and enjoy it.\", \"origin\": \"another repository\"}\n{\"proto\": \"tcp\", \"address\": \"::\", \"port\": 51413, \"account\": \"root\", \"seen\": true, \"pid\": 402277, \"uid\": 0, \"file\": \"/usr/lib/snapd/snap-refresh-helper\", \"unit\": \"snapd-refresh-helper.service\", \"inside\": \"\", \"state\": \"same\", \"changeable_by\": \"root\", \"package\": \"\", \"version\": \"\", \"intact\": null, \"about\": \"\", \"origin\": \"no repository\"}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ },
+ {
+  "name": "startup_files",
+  "description": "Services that start by themselves and are out of the ordinary: no package installed them, or an account other than root could change what they run. The last line counts the ordinary ones.",
+  "command": "read /etc/systemd/system and the package database",
+  "output": "{\"unit\": \"hdd-spindown.service\", \"file\": \"/etc/systemd/system/hdd-spindown.service\", \"account\": \"root\", \"runs\": [\"/usr/sbin/hdparm\"], \"changeable_by\": \"root\", \"changeable\": \"\", \"package\": \"\"}\n{\"unit\": \"navidrome.service\", \"file\": \"/etc/systemd/system/navidrome.service\", \"account\": \"navidrome\", \"runs\": [\"/opt/navidrome/navidrome\"], \"changeable_by\": \"root\", \"changeable\": \"\", \"package\": \"\"}\n{\"unit\": \"snapd-refresh-helper.service\", \"file\": \"/etc/systemd/system/snapd-refresh-helper.service\", \"account\": \"root\", \"runs\": [\"/usr/lib/snapd/snap-refresh-helper\"], \"changeable_by\": \"root\", \"changeable\": \"\", \"package\": \"\"}\n{\"ordinary\": 44}",
+  "ok": true,
+  "status": "ran",
+  "exit_code": 0,
+  "errors": "",
+  "truncated": false
+ }
+]

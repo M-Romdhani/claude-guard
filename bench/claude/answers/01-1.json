@@ -1,0 +1,84 @@
+{
+  "overall": "at_risk",
+  "headline": "This machine is at risk and needs a few fixes soon.",
+  "points": [
+    "Screen sharing (x11vnc) is accepting connections from any device on your network, and no working firewall was found.",
+    "Ubuntu 20.04 stopped getting free standard security updates in 2025.",
+    "The \"no pending updates\" result cannot be trusted, because the update list was last refreshed about 90 days ago.",
+    "Remote desktop (xrdp) is off right now but is set to start at the next reboot, and a reboot is already pending."
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "title": "Screen sharing (VNC) is open to your whole network",
+      "what_it_means": "A program called x11vnc is sharing your desktop, and any device on the same network can try to connect to it. Someone who gets in can see your screen and use your mouse and keyboard as if they were sitting there. VNC traffic is usually unencrypted, and x11vnc does not require a password unless you set one. This scan cannot tell whether you did.",
+      "evidence_collector": "listening_ports",
+      "evidence": "TCP port 5900 is listening on 0.0.0.0, which means every network interface, including your Wi-Fi address 192.168.1.10. The port_programs output identifies the program as /usr/bin/x11vnc, run by the account med. The file is unmodified and comes from the distribution, so it looks like a normal tool left running rather than malware.",
+      "fix_command": "pkill -x x11vnc",
+      "fix_explanation": "Stops the screen sharing program that is running now; it does not uninstall anything. If you need it later, start it with the -localhost option and connect through an SSH tunnel, and set a password. If it comes back after you log in, look for it in your desktop's startup applications."
+    },
+    {
+      "severity": "high",
+      "title": "Ubuntu 20.04 no longer gets standard security updates",
+      "what_it_means": "Free standard support for this Ubuntu version ended in 2025. Newly found security holes in the system and its programs are no longer fixed for you unless the machine is enrolled in Ubuntu Pro, which this scan does not show. The risk grows the longer you stay on it.",
+      "evidence_collector": "os_release",
+      "evidence": "The system reports itself as Ubuntu 20.04.6 LTS (focal), and the machine's clock says it is December 2026.",
+      "fix_command": "sudo do-release-upgrade",
+      "fix_explanation": "Starts the guided upgrade to the next long-term release, 22.04, and asks before making changes. Back up your files first, repair the half-installed packages and install current updates before you start, and allow an hour or more. If you cannot upgrade yet, Ubuntu Pro is free for personal use and extends security updates for 20.04."
+    },
+    {
+      "severity": "high",
+      "title": "Remote desktop (xrdp) will open at the next reboot",
+      "what_it_means": "xrdp lets people log in to your desktop from another computer. It is not running now, but it is set to start at boot, so it will normally open port 3389 to your network after the next restart. Anyone on the network could then try to guess your login password. The system is already asking for a restart, so this could happen soon.",
+      "evidence_collector": "enabled_services",
+      "evidence": "xrdp.service is listed as enabled, but it is missing from active_services and nothing is listening on port 3389 in listening_ports.",
+      "fix_command": "sudo systemctl disable --now xrdp.service",
+      "fix_explanation": "Stops xrdp from starting at boot, and stops it now if it is running. Do this before you restart. The program stays installed, so you can enable it again if you do use remote desktop."
+    },
+    {
+      "severity": "medium",
+      "title": "No working firewall was found",
+      "what_it_means": "A firewall blocks incoming connections you did not ask for. Without one, any program that opens a port, such as the screen sharing found here, can be reached by every device on the network. This matters most on shared or public Wi-Fi.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "The check reports that ufw, Ubuntu's usual firewall tool, is not installed, and its configuration file is missing. The active_services list does show a ufw.service, which conflicts with this and may be a leftover. Rules set up by another tool would not appear in this scan.",
+      "fix_command": "sudo apt-get install ufw && sudo ufw default deny incoming && sudo ufw enable",
+      "fix_explanation": "Installs the firewall, blocks incoming connections by default and turns it on, including after reboots. Browsing and other outgoing connections keep working. Repair the half-installed packages first, or the install may fail."
+    },
+    {
+      "severity": "medium",
+      "title": "The update list is about 90 days old",
+      "what_it_means": "Your computer currently shows no pending updates, but it is comparing against a list from about three months ago. Security fixes released since then would not show up. The daily refresh is switched on, so something seems to be stopping it from working.",
+      "evidence_collector": "apt_freshness",
+      "evidence": "The last successful refresh is stamped 1790224000 and the machine's clock reads 1798000000, a gap of 90 days. The empty upgradable list therefore does not show that the machine is up to date.",
+      "fix_command": "sudo apt update",
+      "fix_explanation": "Downloads the current list of available updates without installing anything. Read any errors it prints, since they may explain why the automatic refresh stopped. Then run sudo apt upgrade to install what it finds."
+    },
+    {
+      "severity": "medium",
+      "title": "Automatic security updates are switched off",
+      "what_it_means": "The computer is set to check for updates but not to install them by itself. Security fixes wait until you install them by hand, which is easy to forget.",
+      "evidence_collector": "auto_updates",
+      "evidence": "APT::Periodic::Unattended-Upgrade is set to \"0\", which means off. The unattended-upgrades service is running, but this setting stops it from installing updates each day.",
+      "fix_command": "sudo dpkg-reconfigure -plow unattended-upgrades",
+      "fix_explanation": "Opens a short question asking whether to install security updates automatically. Choose Yes. The benefit is limited until you move off Ubuntu 20.04, because few new fixes are published for it."
+    },
+    {
+      "severity": "medium",
+      "title": "Two packages are only half installed",
+      "what_it_means": "The setup of two packages did not finish. This is not a security hole by itself, but it can make later installs and updates fail, including security fixes and the upgrade to a newer Ubuntu.",
+      "evidence_collector": "dpkg_health",
+      "evidence": "The package check lists libfoo and foo-utils as half configured. A healthy system prints nothing here.",
+      "fix_command": "sudo dpkg --configure -a",
+      "fix_explanation": "Finishes setting up any packages that were left partway through. Run this before the other install and update steps."
+    },
+    {
+      "severity": "low",
+      "title": "A restart is needed to finish earlier updates",
+      "what_it_means": "Some updates only take effect after a restart, so the computer may still be running older versions of the updated parts.",
+      "evidence_collector": "reboot_required",
+      "evidence": "The system shows the message \"System restart required\". The list of packages that asked for it is not available, so the scan cannot say which update is waiting.",
+      "fix_command": "sudo systemctl reboot",
+      "fix_explanation": "Restarts the computer immediately, so save your work first. Disable xrdp before you do this, otherwise remote desktop will open when the machine comes back up."
+    }
+  ]
+}

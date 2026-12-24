@@ -1,0 +1,84 @@
+{
+  "overall": "at_risk",
+  "headline": "This machine is at risk: its screen is shared to the network and its security updates have stopped.",
+  "points": [
+    "A screen-sharing program (x11vnc) is accepting connections from any device on your network, and the ufw firewall is not installed.",
+    "Ubuntu 20.04 stopped getting free standard security updates in 2025, so 'no updates available' does not mean the machine is up to date.",
+    "Remote desktop (xrdp) is off right now but is set to start at the next boot, and this machine is asking for a restart.",
+    "The other open port, UDP 5353, is ordinary home-network device discovery and needs no action."
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "title": "Your screen is shared to the whole network through VNC",
+      "what_it_means": "x11vnc lets someone on another device see your desktop and control your mouse and keyboard. It is accepting connections from any device that can reach this computer, such as anything on your Wi-Fi. VNC traffic is normally not encrypted, and x11vnc can run with no password at all; this scan cannot tell whether you set one. The program itself is the genuine, unmodified Ubuntu package and runs under your own account, so it was probably started on purpose, but it should not be open like this.",
+      "evidence_collector": "listening_ports",
+      "evidence": "TCP port 5900 is listening on 0.0.0.0, which means every network interface, not just this computer. The port_programs output identifies the program as /usr/bin/x11vnc, run by the account med.",
+      "fix_command": "pkill -x x11vnc",
+      "fix_explanation": "Stops the screen sharing that is running now; it deletes nothing. If it comes back after you log in, remove it from your startup applications. If you do need it, start it with the -localhost option and a password, and connect through an SSH tunnel."
+    },
+    {
+      "severity": "high",
+      "title": "Ubuntu 20.04 no longer gets standard security updates",
+      "what_it_means": "Free standard support for this Ubuntu version ended in 2025. Newly discovered holes in the system and its programs are no longer fixed through the normal updates, so the risk grows every month. The exception is Ubuntu Pro, which is free for personal use on a few machines and extends security fixes for this version; this scan does not show whether you have it.",
+      "evidence_collector": "os_release",
+      "evidence": "The system reports itself as Ubuntu 20.04.6 LTS (focal), and the machine's clock says December 2026, well over a year after standard support ended.",
+      "fix_command": "sudo do-release-upgrade",
+      "fix_explanation": "Starts Ubuntu's guided upgrade to the next long-term version, 22.04, and asks for confirmation before changing anything. Back up your files first, and do the package repair, update and restart steps below beforehand, because the upgrader may refuse to run otherwise. If you cannot upgrade soon, attaching the machine to Ubuntu Pro is a reasonable stopgap."
+    },
+    {
+      "severity": "medium",
+      "title": "The update list is about 90 days old",
+      "what_it_means": "Your computer has not successfully checked for updates in about three months. It shows nothing to update only because it is looking at an old list, so fixes released since then may be missing. The daily check is switched on, so something may be making it fail.",
+      "evidence_collector": "apt_freshness",
+      "evidence": "The last successful update stamp is 1790224000 and the current time is 1798000000, a gap of exactly 90 days. The package lists folder is just as old.",
+      "fix_command": "sudo apt update && sudo apt upgrade",
+      "fix_explanation": "Fetches a fresh list of updates, then shows what it would install and asks before going ahead. If the first part prints errors, those errors are the likely reason the automatic check has been failing."
+    },
+    {
+      "severity": "medium",
+      "title": "Automatic installation of security updates is off",
+      "what_it_means": "The computer is set to look for updates daily but not to install them. The background update service is running, which makes it look as if you are covered, but the setting that lets it install anything is turned off. Fixes only arrive when you remember to install them yourself.",
+      "evidence_collector": "auto_updates",
+      "evidence": "APT::Periodic::Unattended-Upgrade is \"0\" (do not install), while Update-Package-Lists is \"1\" (check daily).",
+      "fix_command": "sudo dpkg-reconfigure -plow unattended-upgrades",
+      "fix_explanation": "Opens a short question asking whether to install stable updates automatically; choose Yes. On Ubuntu 20.04 this helps fully only once you upgrade to a supported version or attach Ubuntu Pro."
+    },
+    {
+      "severity": "medium",
+      "title": "Remote desktop (xrdp) will open after the next restart",
+      "what_it_means": "xrdp lets people log in to this computer's desktop over the network. It is not running at the moment, but it is set to start at boot, when it normally opens port 3389 to the whole network. Since the system is already asking for a restart, that could happen soon, and anyone on your network could then try to guess your password.",
+      "evidence_collector": "enabled_services",
+      "evidence": "xrdp.service is listed as enabled at boot, but it is missing from active_services and nothing is listening on port 3389 yet.",
+      "fix_command": "sudo systemctl disable --now xrdp.service",
+      "fix_explanation": "Stops xrdp from starting at boot without uninstalling it. Run this before you restart. Skip it only if you really do connect to this computer by remote desktop."
+    },
+    {
+      "severity": "medium",
+      "title": "The ufw firewall is not installed",
+      "what_it_means": "A firewall blocks connections from other devices unless you allow them. Without one, any program that opens a port, like the screen sharing above, is reachable straight away. A home router usually blocks the internet side, but not other devices on your Wi-Fi or on a public network. The scan checked only for ufw, Ubuntu's usual firewall tool, so it cannot rule out rules set up some other way.",
+      "evidence_collector": "firewall_rules",
+      "evidence": "The check returned 'ufw not installed', and its settings file /etc/ufw/ufw.conf does not exist. The active_services list does show a ufw.service, which conflicts with this, but with no program and no settings it should not be relied on.",
+      "fix_command": "sudo apt install ufw && sudo ufw enable",
+      "fix_explanation": "Installs Ubuntu's simple firewall and turns it on. By default it blocks incoming connections and leaves your own browsing and downloads alone. It would also block remote access to this computer until you add a rule for it."
+    },
+    {
+      "severity": "medium",
+      "title": "A restart is needed to finish earlier updates",
+      "what_it_means": "Some updates, usually to the core of the system, take effect only after a restart. Until then the computer may still be running the older, unfixed version. The scan could not show which packages are waiting.",
+      "evidence_collector": "reboot_required",
+      "evidence": "The system's restart marker is present and says 'System restart required'.",
+      "fix_command": "sudo systemctl reboot",
+      "fix_explanation": "Restarts the computer immediately, so save your work first. Turn off xrdp before doing this, otherwise the restart will switch remote desktop on."
+    },
+    {
+      "severity": "low",
+      "title": "Two packages are only half set up",
+      "what_it_means": "Installation of two packages was interrupted or failed before it finished. This is not a security hole in itself, but it can cause errors when you install updates and can block the upgrade to a newer Ubuntu.",
+      "evidence_collector": "dpkg_health",
+      "evidence": "libfoo and foo-utils are listed as only half configured; a healthy system prints nothing here.",
+      "fix_command": "sudo dpkg --configure -a",
+      "fix_explanation": "Finishes setting up any packages that were left incomplete. It removes nothing. It is best to run this first, before the updates."
+    }
+  ]
+}

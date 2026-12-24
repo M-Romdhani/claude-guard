@@ -97,8 +97,7 @@ def resolved_argv(step) -> str:
 
 
 try:
-    from collectors import COLLECTORS
-    COLLECTOR_CMD = {k: " ".join(v[1]) for k, v in COLLECTORS.items()}
+    from collectors import COMMANDS as COLLECTOR_CMD
 except Exception:
     COLLECTOR_CMD = {}
 
