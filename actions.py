@@ -1,6 +1,6 @@
-"""Maps a model-proposed fix command onto privileged helper actions.
+"""Maps a proposed fix command onto privileged helper actions.
 
-The model writes a shell command for a human to read. This module decides
+A finding carries a shell command for a human to read. This module decides
 whether that command corresponds to something the helper already knows how to
 do. It never passes the string on to be executed -- it either recognises the
 intent and returns fixed action ids, or it gives up and the UI tells the user to
@@ -34,7 +34,7 @@ def normalise_unit(name: str) -> str | None:
     """Strip a trailing .service, or reject a unit of any other type.
 
     `systemctl disable foo` and `systemctl disable foo.service` mean the same
-    thing, and the model writes it both ways, so both must resolve to the same
+    thing and reports have used both, so both must resolve to the same
     allowlist entry. Other suffixes are NOT interchangeable -- foo.socket is a
     different unit from foo.service, so an allowlist entry for one must never
     silently authorise the other.

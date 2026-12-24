@@ -1,0 +1,5 @@
+Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                          
+tcp   LISTEN 0      512        127.0.0.1:36871      0.0.0.0:*    users:(("node",pid=523,fd=13))
+tcp   LISTEN 0      128          0.0.0.0:2024       0.0.0.0:*                                    
+tcp   LISTEN 0      512        127.0.0.1:28471      0.0.0.0:*    users:(("node",pid=523,fd=20))
+tcp   LISTEN 0      4096       127.0.0.1:33811      0.0.0.0:*    users:(("postgres",pid=487,fd=9))

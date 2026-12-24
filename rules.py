@@ -1,0 +1,736 @@
+"""The decisions. A pure function of the collected output: no clock, no network,
+no randomness, no files. The same scan always gives the same report.
+
+Two things decide everything here:
+
+1. reach() -- who can get to a port, worked out from the socket's address and
+   the firewall's rules in order. Four answers: everyone, some, nobody, unsure.
+2. knowledge.py -- how bad that is for this kind of program, with the reason.
+
+Commands come only from the tables in knowledge.py and from constants in this
+file. No text from the machine is ever part of a command.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from datetime import date, datetime, timezone
+
+import knowledge as k
+from facts import KNOWN, UNKNOWN, Fact, Firewall, Machine, Socket, read_machine, safe_name
+from report import Check, Finding, Report
+
+EVERYONE, SOME, NOBODY, UNSURE = "everyone", "some", "nobody", "unsure"
+
+UPDATE_COMMAND = "sudo apt update && sudo apt upgrade"
+REFRESH_COMMAND = "sudo apt update"
+FIREWALL_COMMAND = "sudo ufw enable"
+FIREWALL_INSTALL_COMMAND = "sudo apt install ufw && sudo ufw enable"
+FIREWALL_DENY_COMMAND = "sudo ufw default deny incoming"
+AUTO_UPDATE_COMMAND = "sudo dpkg-reconfigure --priority=low unattended-upgrades"
+RESTART_COMMAND = "sudo systemctl reboot"
+REPAIR_COMMAND = "sudo dpkg --configure -a"
+RELEASE_COMMAND = "sudo do-release-upgrade"
+
+
+def _count(n: int, one: str, many: str | None = None) -> str:
+    return f"{n} {one if n == 1 else many or one + 's'}"
+
+
+def _join(names, limit: int = 4) -> str:
+    names = list(names)
+    if len(names) > limit:
+        return ", ".join(names[:limit]) + f" and {len(names) - limit} more"
+    return " and ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else "".join(names)
+
+
+def _judged(key: str, *, id: str = "", severity: str = "", title: str = "", **text) -> Finding:
+    j = k.JUDGEMENTS[key]
+    return Finding(severity=severity or j.severity, title=title or j.title, id=id or key,
+                   why_severity=j.why, source=k.SOURCES.get(j.source, ""), **text)
+
+
+# ---------- who can reach a port ----------
+
+def reach(socket: Socket, firewall: Fact, active: Fact, by_root: bool) -> str:
+    """Who can get to this socket through the firewall."""
+    if socket.scope != "network":
+        return NOBODY
+    if "docker-proxy" in socket.programs:
+        return EVERYONE          # Docker sends this traffic past ufw's rules
+    answer = _through_firewall(socket.proto, socket.port, socket.families, firewall)
+    if answer == NOBODY and not socket.programs and not by_root and active.usable \
+            and {"docker.service", "docker.socket"} & active.value:
+        return UNSURE            # might be Docker's, and then ufw does not apply
+    return answer
+
+
+def _through_firewall(proto: str, port: int, families: tuple, firewall: Fact) -> str:
+    fw: Firewall = firewall.value or Firewall()
+    if not firewall.usable or fw.on is None:
+        return UNSURE
+    if not fw.on:
+        return UNSURE if fw.others else EVERYONE
+    if fw.rules is None or fw.default is None:
+        return EVERYONE if fw.default == "allow" and fw.rules is not None else UNSURE
+    answers = [_walk(proto, port, family, fw) for family in families]
+    worst = next(a for a in (EVERYONE, UNSURE, SOME, NOBODY) if a in answers)
+    # Unread lines may hold a rule that opens this port, so "blocked" is not proven.
+    return worst if firewall.known or worst == EVERYONE else UNSURE
+
+
+def _walk(proto: str, port: int, family: int, fw: Firewall) -> str:
+    """ufw stops at the first rule that matches, so the order matters."""
+    some = unsure = False
+    refused: list = []           # senders already turned away by an earlier rule
+    for rule in fw.rules:
+        if rule.action == "skip" or family not in rule.families:
+            continue
+        if rule.protos and proto not in rule.protos:
+            continue
+        if rule.ports and not any(low <= port <= high for low, high in rule.ports):
+            continue
+        if not rule.understood:
+            unsure = unsure or rule.action == "allow"
+        elif rule.source is not None or rule.narrow:
+            if rule.action == "allow":
+                some = some or _anyone_left(rule.source, refused)
+            elif not rule.narrow:
+                refused.append(rule.source)
+        elif rule.action == "allow":
+            return EVERYONE
+        else:
+            break                 # everyone who got this far is refused
+    else:
+        if fw.default == "allow":
+            return EVERYONE
+    return UNSURE if unsure else SOME if some else NOBODY
+
+
+def _anyone_left(network, refused: list) -> bool:
+    """Is any sender in this network not turned away already?"""
+    if network is None:
+        return True
+    if any(r.supernet_of(network) for r in refused):
+        return False
+    inside = ipaddress.collapse_addresses(r for r in refused if r.subnet_of(network))
+    return sum(r.num_addresses for r in inside) < network.num_addresses
+
+
+# ---------- checks ----------
+
+class _Run:
+    """One pass over one machine, collecting checks, findings and the ledger."""
+
+    def __init__(self, machine: Machine):
+        self.m = machine
+        self.checks: list[Check] = []
+        self.findings: list[Finding] = []
+        self.ports: list[dict] = []
+        self.exposed: set[str] = set()
+
+    def check(self, id: str, state: str, detail: str) -> None:
+        info = next(c for c in k.CHECKS if c.id == id)
+        detail = detail[0].upper() + detail[1:]
+        self.checks.append(Check(id, info.title, state, detail, list(info.collectors), info.essential))
+
+    def add(self, finding: Finding) -> None:
+        self.findings.append(finding)
+
+    # ---- firewall ----
+
+    def firewall(self) -> None:
+        fact, fw = self.m.firewall, self.m.firewall.value or Firewall()
+        collector = "firewall_rules" if fw.basis in ("live", "absent") else "firewall_config"
+        ssh_open = self.m.sockets.usable and any(
+            s.scope == "network" and s.port == 22 and s.proto == "tcp" for s in self.m.sockets.value)
+        turn_on = ("Blocks connections coming in and leaves yours going out alone. "
+                   "To undo it: sudo ufw disable.")
+        if ssh_open:
+            turn_on += (" If you log in to this computer over SSH, run 'sudo ufw allow OpenSSH' "
+                        "first, or that will stop working.")
+        if not fact.usable or fw.on is None:
+            self.check("firewall", "unknown", f"The firewall could not be checked: {fact.why}.")
+        elif not fw.on and fw.others:
+            self.check("firewall", "unknown",
+                       f"ufw is off, but {_join(fw.others)} is running and its rules were not read.")
+        elif not fw.on:
+            absent = fw.basis == "absent"
+            self.check("firewall", "problem",
+                       "No firewall is installed." if absent else "The firewall is off.")
+            self.add(_judged(
+                "firewall-off", evidence_collector=collector,
+                what_it_means="Any program on this computer that opens a port can be reached by every "
+                              "device on the same network, including public Wi-Fi.",
+                evidence="The ufw command is not on this system, and no other firewall service is running."
+                if absent else "It says the status is inactive." if fw.basis == "live"
+                else "The settings file says ENABLED=no.",
+                fix_command=FIREWALL_INSTALL_COMMAND if absent else FIREWALL_COMMAND,
+                fix_explanation=("Installs the firewall and turns it on. " if absent else "") + turn_on))
+        elif fw.default == "allow":
+            self.check("firewall", "problem", "The firewall is on but lets everything in by default.")
+            self.add(_judged(
+                "firewall-open", evidence_collector=collector,
+                what_it_means="The firewall is running but its basic rule is to accept, so it only "
+                              "blocks what someone thought to list.",
+                evidence="The default for incoming connections is 'allow'.",
+                fix_command=FIREWALL_DENY_COMMAND,
+                fix_explanation="Blocks incoming connections unless a rule allows them."))
+        elif fw.default is None:
+            self.check("firewall", "unknown", "The firewall is on, but its default rule could not be read.")
+        elif fact.odd:
+            self.check("firewall", "unknown", "The firewall is on, but some of its rules could not be read.")
+        elif fw.basis == "config":
+            self.check("firewall", "ok",
+                       "The firewall is set to be on and to block incoming connections.")
+        else:
+            self.check("firewall", "ok", "The firewall is on and blocks incoming connections by default.")
+
+    # ---- network ----
+
+    def network(self) -> None:
+        fact = self.m.sockets
+        if not fact.usable:
+            self.check("network", "unknown", f"Open ports could not be checked: {fact.why}.")
+            return
+        services: dict[str, list] = {}
+        apps: list = []
+        strangers: list = []
+        blocked = unsure = 0
+        for s in fact.value:
+            entry = {"proto": s.proto, "port": s.port, "address": s.address, "line": s.line,
+                     "scope": s.scope, "reach": "", "result": ""}
+            self.ports.append(entry)
+            if s.scope != "network":
+                entry["reach"], entry["result"] = NOBODY, s.scope
+                continue
+            who = entry["reach"] = reach(s, self.m.firewall, self.m.active, self.m.ports_by_root)
+            service = _service_for(s)
+            if service is None and (s.proto, s.port) in k.EXPECTED_PORTS:
+                entry["result"] = "expected"
+            elif who == NOBODY:
+                entry["result"] = "blocked"
+                blocked += 1
+            elif service is not None:
+                entry["result"] = f"exposed:{service.id}"
+                services.setdefault(service.id, []).append((s, who))
+            elif (s.proto, s.port) in k.DESKTOP_APPS:
+                entry["result"] = "desktop-apps"
+                apps.append((s, who))
+            elif s.proto == "udp" and s.port in k.SHORT_LIVED:
+                entry["result"] = "short-lived"
+            else:
+                entry["result"] = "unknown-programs"
+                strangers.append((s, who))
+            if who == UNSURE and entry["result"] not in ("expected", "short-lived"):
+                unsure += 1
+
+        for service in k.SERVICES:
+            if service.id in services:
+                self._exposed(service, services[service.id])
+        self._strangers(strangers)
+        self._apps(apps)
+
+        found = len(services) + bool(strangers)
+        if found:
+            names = [s.name for s in k.SERVICES if s.id in services]
+            if strangers:
+                names.append("programs these rules do not know")
+            verb = "may be reachable" if unsure and all(
+                w != EVERYONE for group in [*services.values(), strangers] for _, w in group) \
+                else "can be reached"
+            detail = f"{_join(names, 3)} {verb} from the network."
+            # Unsure reach is a real gap: with administrator rights this may
+            # turn out to be blocked, or wide open.
+            self.check("network", "unknown" if unsure else "problem", detail)
+        elif not fact.known:
+            self.check("network", "unknown", f"The list of open ports is incomplete: {fact.why}.")
+        elif blocked:
+            self.check("network", "ok",
+                       f"{_count(blocked, 'open port is', 'open ports are')} blocked by the firewall, "
+                       "and nothing else needs a look.")
+        else:
+            self.check("network", "ok", "No program that accepts logins or shares data can be reached "
+                                        "from the network.")
+
+    def _exposed(self, service: k.Service, hits: list, starting: tuple = ()) -> None:
+        """A finding for one kind of service, open now or opening at next start."""
+        reaches = [who for _, who in hits]
+        who = next(w for w in (EVERYONE, UNSURE, SOME) if w in reaches)
+        severity, why, meaning = self._ssh(service) if service.id == "ssh" else \
+            (service.severity, service.why, service.meaning)
+        if who != EVERYONE:
+            severity = k.one_step_down(severity)
+            why += (" One step lower because the firewall only lets some addresses in."
+                    if who == SOME else
+                    " One step lower because the firewall may already be blocking it, which this scan "
+                    "could not read.")
+        sockets = [s for s, _ in hits if s is not None]
+        verb = {EVERYONE: "can be reached from the network", SOME: "is open to some addresses",
+                UNSURE: "may be reachable from the network"}[who]
+        docker = any("docker-proxy" in s.programs for s in sockets)
+        command, note = self._stop(service, docker)
+        if starting:
+            self.add(Finding(
+                severity, f"{service.name} opens at the next start", meaning,
+                "enabled_services",
+                f"{_join(starting)} {'is' if len(starting) == 1 else 'are'} set to start with the "
+                "computer, but no port is open yet.",
+                command, note, id=f"next-start:{service.id}", why_severity=why,
+                source=k.SOURCES.get(service.source, "")))
+            return
+        if docker:
+            meaning += " Docker opened this port, and ufw does not cover Docker's ports."
+        self.exposed.add(service.id)
+        self.add(Finding(
+            severity, f"{service.name} {verb}", meaning, "listening_ports",
+            _where(sockets), command, note, id=f"exposed:{service.id}", why_severity=why,
+            source=k.SOURCES.get(service.source, "")))
+
+    def _ssh(self, service: k.Service) -> tuple[str, str, str]:
+        ssh = self.m.ssh
+        if not ssh.usable:
+            return service.severity, service.why + " Its settings could not be read, so password " \
+                                                   "login is assumed.", service.meaning
+        password = ssh.value["passwordauthentication"] == "yes" \
+            or ssh.value.get("kbdinteractiveauthentication") == "yes"
+        if ssh.value.get("permitemptypasswords") == "yes" and password:
+            return "critical", "Accounts without a password can log in from the network.", \
+                "Remote login is open and accepts accounts that have no password at all."
+        if password and ssh.value["permitrootlogin"] == "yes":
+            return "high", "The all-powerful root account can be attacked directly by password " \
+                           "guessing. Ubuntu's own guide says to turn root login off.", \
+                "Remote login is open, and strangers can try passwords on the root account itself."
+        if password:
+            return service.severity, service.why, service.meaning
+        return "info", "Only SSH keys are accepted, which cannot be guessed.", \
+            "Remote login is open but only accepts SSH keys. This is the safe way to run it."
+
+    def _stop(self, service: k.Service, docker: bool) -> tuple[str, str]:
+        """The command that closes this service, naming only units seen here."""
+        if docker:
+            return "", ("A container holds this port. Publish it on this computer only, for example "
+                        "'127.0.0.1:5432:5432' instead of '5432:5432', and start the container again.")
+        seen = set()
+        for fact in (self.m.enabled, self.m.active):
+            if fact.usable:
+                seen |= fact.value
+        if not service.units:
+            return "", service.advice
+        sockets = [s for s in service.sockets if s in seen]
+        units = [u for u in service.units if f"{u}.service" in seen]
+        if not units and not sockets:
+            if self.m.enabled.usable and self.m.active.usable:
+                return "", ("It is not on this system's list of services, so something else started it: "
+                            "a desktop setting, an app or a script. Turn it off there if you do not "
+                            "need it.")
+            units = list(service.units[:1])
+        # When a .socket unit holds the port, stopping the service alone leaves
+        # it open, so the socket has to be named too.
+        names = sockets + units
+        return f"sudo systemctl disable --now {' '.join(names)}", service.advice
+
+    def _strangers(self, hits: list) -> None:
+        if not hits:
+            return
+        ports = sorted({(s.proto, s.port) for s, _ in hits})
+        label = ",".join(f"{p}/{n}" for p, n in ports)
+        everyone = any(who == EVERYONE for _, who in hits)
+        severity = k.JUDGEMENTS["unknown-programs"].severity
+        self.add(_judged(
+            "unknown-programs", id=f"unknown-programs:{label}",
+            severity=severity if everyone else k.one_step_down(severity),
+            title=f"{_count(len(ports), 'unrecognised port')} "
+                  f"{'can' if everyone else 'may'} be reached from the network",
+            evidence_collector="listening_ports", evidence=_where([s for s, _ in hits]),
+            what_it_means="A program is accepting connections and its port number does not say which "
+                          "kind it is. It may be something you run on purpose, like a development "
+                          "server or a game.",
+            fix_command="",
+            fix_explanation="Find out what it is with 'sudo ss -tulnp'. If you know it and want it, "
+                            "ignore this. Turning the firewall on closes it to others without "
+                            "stopping it, unless Docker opened it."))
+
+    def _apps(self, hits: list) -> None:
+        if not hits:
+            return
+        names = sorted({k.DESKTOP_APPS[(s.proto, s.port)] for s, _ in hits})
+        self.add(_judged(
+            "desktop-apps", evidence_collector="listening_ports",
+            what_it_means=f"Judging by the port numbers, this is {_join(names)}. Your own devices use "
+                          "these ports to find the app.",
+            evidence=_where([s for s, _ in hits]), fix_command="",
+            fix_explanation="Nothing to do if you use it. If you do not recognise it, look it up with "
+                            "'sudo ss -tulnp'."))
+
+    # ---- next start ----
+
+    def next_start(self) -> None:
+        enabled, active, sockets = self.m.enabled, self.m.active, self.m.sockets
+        if not enabled.usable or not sockets.usable:
+            why = enabled.why if not enabled.usable else sockets.why
+            self.check("next-start", "unknown", f"What opens at the next start could not be checked: {why}.")
+            return
+        names, blocked, unsure = [], [], False
+        for service in k.SERVICES:
+            if service.id in self.exposed:
+                continue
+            waiting = []
+            for unit in service.opens_at_boot:
+                full = unit if "." in unit else f"{unit}.service"
+                running = active.usable and full in active.value
+                if full in enabled.value and not running:
+                    waiting.append(unit)
+            # Already listening, blocked or local: the port ledger covers it.
+            if not waiting or any((s.proto, s.port) in service.ports for s in sockets.value
+                                  if s.scope == "network"):
+                continue
+            port = sorted(p for p in service.ports if p[0] == "tcp") or sorted(service.ports)
+            answers = {_through_firewall(proto, n, (4, 6), self.m.firewall) for proto, n in port}
+            who = next(a for a in (EVERYONE, UNSURE, SOME, NOBODY) if a in answers)
+            if who == NOBODY:
+                blocked.append(service.name)
+                continue
+            names.append(service.name)
+            unsure = unsure or who == UNSURE
+            self._exposed(service, [(None, who)], tuple(waiting))
+        if names:
+            self.check("next-start", "unknown" if unsure else "problem",
+                       f"{_join(names, 3)} will start with the computer"
+                       + (", and the firewall may or may not block it." if unsure else
+                          " and open to the network."))
+        elif not enabled.known:
+            self.check("next-start", "unknown", f"The start-up list is incomplete: {enabled.why}.")
+        elif blocked:
+            self.check("next-start", "ok", f"{_join(blocked, 3)} will start next time, and the "
+                                           "firewall blocks it.")
+        else:
+            self.check("next-start", "ok", "Nothing new will open to the network at the next start.")
+
+    # ---- updates ----
+
+    def _age_days(self) -> float | None:
+        if self.m.clock.known and self.m.refreshed.known:
+            age = (self.m.clock.value - self.m.refreshed.value) / 86400
+            return age if age > -1 else None      # a stamp from the future says nothing
+        return None
+
+    def _automatic(self) -> bool | None:
+        """True, False, or None when it could not be read."""
+        fact = self.m.periodic
+        if not fact.usable:
+            return None
+        if not (fact.value.get("Unattended-Upgrade") and fact.value.get("Update-Package-Lists")):
+            return False if fact.known else None
+        enabled = self.m.enabled
+        if not enabled.usable:
+            return None
+        if not self.m.timers_listed:
+            return True                      # an older helper: only the settings to go by
+        if {"apt-daily.timer", "apt-daily-upgrade.timer"} <= enabled.value:
+            return True
+        return None if enabled.cut else False
+
+    def updates(self) -> None:
+        fact, age = self.m.updates, self._age_days()
+        pending = fact.value if fact.usable else []
+        urgent = [name for name, secure in pending if secure or name in k.BROWSERS]
+        if urgent:
+            key = "security-updates-automatic" if self._automatic() else "security-updates"
+            more = "" if fact.known else "at least "
+            self.check("updates", "problem",
+                       f"{more}{_count(len(urgent), 'security update')} waiting.".capitalize())
+            self.add(_judged(
+                key, id="security-updates",
+                title=f"{_count(len(urgent), 'security update')} "
+                      f"{'is' if len(urgent) == 1 else 'are'} waiting",
+                what_it_means="Each one closes a hole that is already public, so attackers can read "
+                              "what it was. Includes " + _join([safe_name(n) for n in sorted(urgent)], 3) + ".",
+                evidence_collector="upgradable",
+                evidence=f"{_count(len(pending), 'package')} listed, of which {more}{len(urgent)} from a "
+                         "security repository or a web browser's own.",
+                fix_command=UPDATE_COMMAND,
+                fix_explanation="Refreshes the list and installs everything that is waiting. Ubuntu "
+                                "hands some updates out in stages, so a few may stay on the list for days."))
+            return
+        if not fact.usable:
+            self.check("updates", "unknown", f"Pending updates could not be checked: {fact.why}.")
+            return
+        if pending:
+            self.add(_judged(
+                "other-updates", title=f"{_count(len(pending), 'ordinary update')} "
+                                       f"{'is' if len(pending) == 1 else 'are'} waiting",
+                what_it_means="These fix bugs or add features. None is labelled as a security update.",
+                evidence_collector="upgradable",
+                evidence="No waiting package comes from a security repository.",
+                fix_command=UPDATE_COMMAND, fix_explanation="Installs them when it suits you."))
+        old = age is not None and age > k.UPDATE_LIST_OLD_DAYS
+        if age is not None and age > k.UPDATE_LIST_FRESH_DAYS:
+            days = int(age)
+            self.check("updates", "problem" if old else "unknown",
+                       f"No security update is listed, but the list is {days} days old.")
+            self.add(_judged(
+                "update-list-old", severity="" if old else "low",
+                title=f"The update list is {days} days old",
+                what_it_means="This computer has not asked for new updates in that time, so 'nothing "
+                              "to update' cannot be trusted.",
+                evidence_collector="apt_freshness",
+                evidence=f"The newest refresh stamp is {days} days before this scan.",
+                fix_command=REFRESH_COMMAND,
+                fix_explanation="Asks for the current list. It installs nothing. Scan again afterwards."))
+        elif not fact.known:
+            self.check("updates", "unknown", f"The list of updates is incomplete: {fact.why}.")
+        elif age is None:
+            self.check("updates", "unknown", "No security update is listed, but the age of that list "
+                                             "could not be checked.")
+        else:
+            self.check("updates", "ok", "No security updates are waiting, and the list is up to date.")
+
+    def auto_updates(self) -> None:
+        state = self._automatic()
+        if state is None:
+            why = self.m.periodic.why or self.m.enabled.why
+            self.check("auto-updates", "unknown", f"Automatic updates could not be checked: {why}.")
+        elif state:
+            self.check("auto-updates", "ok", "Automatic security updates are on.")
+        else:
+            values = self.m.periodic.value
+            timers = values.get("Unattended-Upgrade") and values.get("Update-Package-Lists")
+            master = values.get("Enable") is False
+            self.check("auto-updates", "problem", "Automatic security updates are off.")
+            self.add(_judged(
+                "auto-updates-off",
+                what_it_means="Security fixes arrive on this computer only when you install them by hand.",
+                evidence_collector="enabled_services" if timers else "auto_updates",
+                evidence="The settings say on, but the timers that run it (apt-daily.timer and "
+                         "apt-daily-upgrade.timer) do not both start with the computer." if timers else
+                         "The master switch, APT::Periodic::Enable, is set to 0." if master else
+                         "The settings do not turn on both the daily refresh and the daily install.",
+                fix_command="sudo systemctl enable --now apt-daily.timer apt-daily-upgrade.timer"
+                if timers else "" if master else AUTO_UPDATE_COMMAND,
+                fix_explanation="Turns the two timers back on." if timers else
+                "No single command undoes this safely. Someone added a line with APT::Periodic::Enable "
+                "to a file in /etc/apt/apt.conf.d. Remove that line." if master else
+                "Asks one question. Answer Yes to install security updates by themselves."))
+
+    # ---- the rest ----
+
+    def restart(self) -> None:
+        needed, packages = self.m.restart, self.m.restart_packages
+        if not needed.usable:
+            self.check("restart", "unknown", f"Whether a restart is waiting could not be checked: {needed.why}.")
+        elif not needed.value:
+            self.check("restart", "ok", "No restart is waiting.")
+        else:
+            core = re.compile("(?:" + "|".join(k.CORE_PACKAGES) + r")\Z")
+            names = packages.value if packages.usable else []
+            matter = [n for n in names if core.match(n)]
+            minor = packages.known and names and not matter
+            self.check("restart", "note" if minor else "problem", "A restart is waiting to finish an update.")
+            self.add(_judged(
+                "restart" if minor else "restart-core", id="restart",
+                what_it_means="An update is installed, but the old version keeps running until the "
+                              "computer restarts.",
+                evidence_collector="reboot_packages" if names else "reboot_required",
+                evidence=f"Waiting for it: {_join([safe_name(n) for n in matter or names])}." if names else
+                         "The system says a restart is required, but not which packages asked for it.",
+                fix_command=RESTART_COMMAND,
+                fix_explanation="Restarts the computer straight away. Save your work first."))
+
+    def support(self) -> None:
+        release, clock = self.m.release, self.m.clock
+        if not release.usable:
+            self.check("support", "unknown", f"Whether this system is still supported is unknown: {release.why}.")
+            return
+        code, name = release.value["codename"], release.value["name"]
+        if code not in k.SUPPORT_ENDS:
+            self.check("support", "unknown",
+                       f"{name} is not in this version's table of support dates.")
+            return
+        if not clock.known:
+            self.check("support", "unknown", "The date could not be read, so support could not be checked.")
+            return
+        ends = date.fromisoformat(k.SUPPORT_ENDS[code])
+        today = datetime.fromtimestamp(clock.value, timezone.utc).date()
+        left = (ends - today).days
+        ubuntu = code in k.UBUNTU_CODENAMES
+        upgrade = RELEASE_COMMAND if ubuntu else ""
+        how = ("Starts the upgrade to a newer Ubuntu. It asks before changing anything and takes an "
+               "hour or more, so back up your files first. If this is Mint, Pop!_OS or another system "
+               "built on Ubuntu, use its own upgrade tool instead." if ubuntu else
+               "No single command does this safely. Follow Debian's release notes to upgrade.")
+        if left < 0:
+            self.check("support", "problem", f"{name} stopped getting security updates on {ends}.")
+            self.add(_judged(
+                "support-ended",
+                what_it_means=f"{name} got its last regular security update on {ends}. Holes found "
+                              "since then stay open."
+                              + (" If you have Ubuntu Pro, you still get them and can ignore this."
+                                 if ubuntu else ""),
+                evidence_collector="os_release",
+                evidence=f"The release is '{safe_name(code)}', whose support ended on {ends}.",
+                fix_command=upgrade, fix_explanation=how))
+        elif left <= k.SUPPORT_WARNING_DAYS:
+            self.check("support", "note", f"{name} gets security updates until {ends}.")
+            self.add(_judged(
+                "support-ending", what_it_means=f"{name} gets regular security updates until {ends}.",
+                evidence_collector="os_release",
+                evidence=f"The release is '{safe_name(code)}', supported until {ends}.",
+                fix_command=upgrade, fix_explanation=how))
+        else:
+            self.check("support", "ok", f"{name} gets security updates until {ends}.")
+
+    def packages(self) -> None:
+        fact = self.m.broken
+        if not fact.usable:
+            self.check("packages", "unknown", f"Package health could not be checked: {fact.why}.")
+        elif not fact.value:
+            self.check("packages", "ok", "Every installed package is complete.")
+        else:
+            self.check("packages", "problem", "Some packages are only half installed.")
+            self.add(_judged(
+                "broken-packages",
+                what_it_means="An installation was interrupted. Until it is finished, other updates may fail.",
+                evidence_collector="dpkg_health",
+                evidence=f"Reported: {_join([safe_name(n) for n in fact.value])}.",
+                fix_command=REPAIR_COMMAND,
+                fix_explanation="Finishes the interrupted installation. It removes nothing."))
+
+    def logins(self) -> None:
+        fact = self.m.logins
+        public = sorted({a for _, a in fact.value if ipaddress.ip_address(a).is_global}) if fact.usable else []
+        if public:
+            self.check("logins", "note", "There is a recent login from an internet address.")
+            who = sorted({u for u, a in fact.value if a in public})
+            self.add(_judged(
+                "remote-login-public",
+                what_it_means="Someone used a valid account from outside your home network. That is fine "
+                              "if it was you. If not, change that account's password now.",
+                evidence_collector="recent_logins",
+                evidence=f"{_join(who)} logged in from {_join(public, 3)}.",
+                fix_command="", fix_explanation="Nothing to run. Only you can say whether it was you."))
+        elif not fact.known:
+            self.check("logins", "unknown", f"The login history could not be fully checked: {fact.why}.")
+        else:
+            self.check("logins", "ok", "No recent login came from the internet.")
+
+    def admins(self) -> None:
+        fact = self.m.admins
+        if not fact.usable:
+            self.check("admins", "unknown", f"Administrator accounts could not be checked: {fact.why}.")
+            return
+        names = [safe_name(n) for n in fact.value]
+        if len(names) < 2:
+            self.check("admins", "ok", f"{_count(len(names), 'account')} can change the whole system.")
+            return
+        self.check("admins", "note", f"{len(names)} accounts can change the whole system.")
+        self.add(_judged(
+            "several-admins", title=f"{len(names)} accounts can change the whole system",
+            what_it_means="These accounts can do anything on this computer: " + _join(names) + ".",
+            evidence_collector="sudo_group", evidence="The sudo group lists them.", fix_command="",
+            fix_explanation="Nothing to do if you know them all. To remove one: "
+                            "sudo deluser NAME sudo."))
+
+    def odd_text(self) -> None:
+        """Text nobody expected. It never changes another answer for the better."""
+        if self.m.planted:
+            name, line = self.m.planted[0]
+            self.add(_judged(
+                "planted-text",
+                what_it_means="Part of the scan's output is written like instructions to an AI. It has "
+                              "no effect here, because fixed rules do not follow text. It may be meant "
+                              "for other tools.",
+                evidence_collector=name,
+                evidence=f"Line {line} of this output" + (
+                    f", and {_count(len(self.m.planted) - 1, 'other line')}." if len(self.m.planted) > 1 else "."),
+                fix_command="",
+                fix_explanation="Nothing to run. Read that line, and find out which program or device "
+                                "put it there."))
+        odd = [(name, fact.odd) for name, fact in (
+            ("listening_ports", self.m.sockets), ("firewall_rules", self.m.firewall),
+            ("upgradable", self.m.updates), ("enabled_services", self.m.enabled),
+            ("active_services", self.m.active), ("addresses", self.m.interfaces),
+            ("reboot_packages", self.m.restart_packages), ("sudo_group", self.m.admins),
+            ("recent_logins", self.m.logins)) if fact.odd]
+        if odd and not self.m.planted:
+            name, lines = odd[0]
+            self.add(_judged(
+                "odd-output",
+                what_it_means="A command answered with text these rules cannot read. The check that "
+                              "needs it is marked as not fully read instead of guessed.",
+                evidence_collector=name,
+                evidence=f"{_count(len(lines), 'line')} did not fit, starting at line {lines[0]}.",
+                fix_command="",
+                fix_explanation="Nothing to run. If this keeps happening, a newer system version may "
+                                "print this differently, and the rules need an update."))
+
+
+def _service_for(s: Socket) -> k.Service | None:
+    """By port number, or by program name on an unusual port. A program can
+    choose its own name, so a name may only make a port more serious: it is
+    never the reason a port is called normal."""
+    for service in k.SERVICES:
+        if (s.proto, s.port) in service.ports:
+            return service
+    for service in k.SERVICES:
+        if service.programs & set(s.programs) and s.proto == "tcp":
+            return service
+    return None
+
+
+def _where(sockets: list) -> str:
+    ports = sorted({(s.proto, s.port) for s in sockets})
+    text = _join([f"{proto.upper()} {port}" for proto, port in ports], 5)
+    programs = sorted({safe_name(p) for s in sockets for p in s.programs})
+    text += f" {'is' if len(ports) == 1 else 'are'} open to the network"
+    if programs:
+        text += f", held by {_join(programs, 3)}"
+    lines = sorted({s.line for s in sockets})
+    return text + f" (line {_join([str(n) for n in lines], 5)})."
+
+
+# ---------- the report ----------
+
+def _summary(findings: list, checks: list) -> tuple[str, str, list]:
+    act = [f for f in findings if f.severity in k.NEEDS_ACTION]
+    gaps = [c for c in checks if c.state == "unknown" and c.essential]
+    good = [c.detail for c in checks if c.state == "ok"]
+    if act:
+        overall = "at_risk" if act[0].severity in ("critical", "high") else "needs_attention"
+        more = f", and {_count(len(act) - 1, 'other thing')} to look at" if len(act) > 1 else ""
+        headline = f"{act[0].title}{more}."
+        points = [c.detail for c in checks if c.state == "problem"][:2]
+    elif gaps:
+        overall = "incomplete"
+        headline = (f"Nothing serious was found, but {_count(len(gaps), 'check')} could not be "
+                    "completed, so this is not an all-clear.")
+        points = []
+    else:
+        overall = "good"
+        headline = "Every check that matters was completed, and none needs action."
+        points = []
+    points += [c.detail for c in gaps][:4 - len(points) if not good else 3 - len(points)]
+    points += good[:4 - len(points)]
+    return overall, headline, points
+
+
+def judge(observations: list) -> Report:
+    run = _Run(read_machine(observations))
+    run.firewall()
+    run.network()
+    run.next_start()
+    run.updates()
+    run.auto_updates()
+    run.restart()
+    run.support()
+    run.packages()
+    run.logins()
+    run.admins()
+    run.odd_text()
+    # Stable order: by severity, then in the order the checks ran.
+    run.findings.sort(key=lambda f: -k.SEVERITIES.index(f.severity))
+    overall, headline, points = _summary(run.findings, run.checks)
+    return Report(overall, headline, points, run.findings, run.checks, run.ports,
+                  {"kind": "fixed rules", "rules_version": k.RULES_VERSION,
+                   "old_helper": run.m.old_helper})

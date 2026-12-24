@@ -11,8 +11,9 @@ prompt is the desktop's own and this process never sees it.
 from __future__ import annotations
 
 import json
-import subprocess
 import re
+import subprocess
+import sys
 import tempfile
 import threading
 from datetime import datetime
@@ -23,13 +24,12 @@ try:
 except ModuleNotFoundError:  # almost always: launched from an activated venv
     import sys as _sys
     _sys.exit(
-        "Claude Guard's window needs PyGObject, which is a system package and is\n"
-        "not inside .venv. You are most likely running this from an activated\n"
-        "virtualenv, where `python3` means the venv's interpreter.\n\n"
+        "Claude Guard's window needs PyGObject, which is a system package. You are\n"
+        "most likely running this from an activated virtualenv, where `python3`\n"
+        "means the venv's interpreter.\n\n"
         "Run it with the system interpreter instead:\n"
         "    /usr/bin/python3 app.py\n"
-        "or leave the venv first with:  deactivate\n\n"
-        "(The venv is still used internally for the scan itself.)"
+        "or leave the venv first with:  deactivate"
     )
 
 gi.require_version("Gtk", "4.0")
@@ -40,7 +40,6 @@ import actions  # noqa: E402
 import decisions  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-PYTHON = HERE / ".venv" / "bin" / "python"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 STATE_DIR = Path("/var/lib/claude-guard")
 CACHED_REPORT = STATE_DIR / "latest.json"
@@ -117,6 +116,7 @@ _PILLS = {
               "info":     ("#c0bfbc", "rgba(154,153,150,0.20)")},
 }
 VERDICT_ICON = {"good": "security-high-symbolic",
+                "incomplete": "dialog-question-symbolic",
                 "needs_attention": "dialog-warning-symbolic",
                 "at_risk": "dialog-error-symbolic"}
 
@@ -137,8 +137,17 @@ def pill_css(dark: bool) -> str:
 ACCENT = {"critical": "#c01c28", "high": "#ff7b63", "medium": "#f5c211",
           "low": "#78aeed", "info": "#9a9996"}
 OVERALL = {"good": ("Nothing needs your attention", "#33d17a"),
+           "incomplete": ("Not everything could be checked", "#f5c211"),
            "needs_attention": ("Needs attention", "#f5c211"),
            "at_risk": ("At risk", "#c01c28")}
+
+
+# How each check is shown. "Not read" has its own mark: it is neither a pass nor
+# a problem, and showing it as either would be a guess.
+CHECK_ICON = {"ok": ("object-select-symbolic", "success"),
+              "problem": ("dialog-warning-symbolic", "warning"),
+              "note": ("dialog-information-symbolic", "dim-label"),
+              "unknown": ("dialog-question-symbolic", "warning")}
 
 
 def timer_status() -> dict:
@@ -198,7 +207,6 @@ class GuardWindow(Adw.ApplicationWindow):
     def _report_page(self) -> Adw.NavigationPage:
         for name, cb in (
             ("full-scan", lambda *_: self.run_scan(privileged=True)),
-            ("haiku-scan", lambda *_: self.run_scan(model="claude-haiku-4-5")),
             ("what-gets-read", lambda *_: self.nav.push(self._what_is_read_page())),
             ("history", lambda *_: self.nav.push(self._history_page())),
         ):
@@ -208,7 +216,6 @@ class GuardWindow(Adw.ApplicationWindow):
 
         menu = Gio.Menu()
         menu.append("Full scan…", "win.full-scan")
-        menu.append("Quick scan with Haiku", "win.haiku-scan")
         menu.append("What gets read…", "win.what-gets-read")
         menu.append("Scan history", "win.history")
 
@@ -227,10 +234,6 @@ class GuardWindow(Adw.ApplicationWindow):
                             margin_start=18, margin_end=18)
         scroller = Gtk.ScrolledWindow(vexpand=True, child=self.body)
 
-        self.banner = Adw.Banner(
-            title="Scans send your system state to the Anthropic API",
-            revealed=False)
-
         # Permanent, not just on the empty screen: "is the timer actually
         # working" is worth knowing every day, and nothing else surfaces it.
         self.timer_icon = Gtk.Image(icon_name="alarm-symbolic")
@@ -248,7 +251,6 @@ class GuardWindow(Adw.ApplicationWindow):
 
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(header)
-        toolbar.add_top_bar(self.banner)
         toolbar.add_bottom_bar(self.timer_bar)
         toolbar.set_content(scroller)
         return Adw.NavigationPage(title="Claude Guard", child=toolbar)
@@ -317,7 +319,7 @@ class GuardWindow(Adw.ApplicationWindow):
                       margin_top=20, margin_bottom=20, margin_start=20, margin_end=20)
         box.append(Gtk.Label(
             label="Every command below is a fixed argv list in collectors.py. "
-                  "Nothing here is chosen by the model, and none of it writes.",
+                  "None of it changes anything, and the output stays on this computer.",
             xalign=0, wrap=True))
         group = Adw.PreferencesGroup()
         for name, cmd in COLLECTOR_CMD.items():
@@ -360,16 +362,15 @@ class GuardWindow(Adw.ApplicationWindow):
         meaning = Gtk.Label(label=finding["what_it_means"], xalign=0, wrap=True)
         box.append(meaning)
 
-        # The collector's real output, verbatim, alongside the model's reading of
-        # it. Showing only the reading under a heading like "Evidence" puts a
-        # trust claim on text the model wrote about its own reasoning.
+        # The collector's real output, verbatim, alongside the reading of it, so
+        # the claim can be checked against what the machine actually said.
         observations = {o["name"]: o for o in (self.report or {}).get("observations", [])}
         obs = observations.get(finding.get("evidence_collector", ""))
 
         ev_group = Adw.PreferencesGroup(title="Evidence")
         if obs:
             ev_group.set_description(f"{obs['name']} · collector output, unmodified")
-            lines = obs["output"].splitlines()
+            lines = (obs["output"] or obs.get("errors") or "(no output)").splitlines()
             shown = "\n".join(lines[:12])
             if len(lines) > 12:
                 shown += f"\n… {len(lines) - 12} more lines"
@@ -378,13 +379,28 @@ class GuardWindow(Adw.ApplicationWindow):
             raw.set_use_markup(False)   # collector output is text, not markup
             raw.add_css_class("monospace")
             ev_group.add(raw)
+        # Reports in the history from before the rules engine were judged by Claude.
+        by_rules = bool((self.report or {}).get("engine"))
         reading = Adw.ActionRow(title=finding["evidence"], title_lines=0,
-                                subtitle="Claude's reading of that output")
+                                subtitle="What the rule read in that output" if by_rules
+                                else "Claude's reading of that output")
+        reading.set_use_markup(False)
         ev_group.add(reading)
         box.append(ev_group)
 
+        if finding.get("why_severity"):
+            why_group = Adw.PreferencesGroup(title=f"Why {finding['severity']}")
+            why = Adw.ActionRow(title=finding["why_severity"], title_lines=0,
+                                subtitle=finding.get("source", ""))
+            why.set_use_markup(False)
+            why.set_subtitle_selectable(True)
+            why_group.add(why)
+            box.append(why_group)
+
         note = Gtk.Label(
-            label="Collected by fixed, read-only commands. Claude read this output "
+            label="Collected by fixed, read-only commands and judged by fixed rules on this "
+                  "computer." if by_rules else
+                  "Collected by fixed, read-only commands. Claude read this output "
                   "and ranked it; it did not run anything.",
             xalign=0, wrap=True)
         note.add_css_class("dim-label")
@@ -465,12 +481,9 @@ class GuardWindow(Adw.ApplicationWindow):
         return Adw.NavigationPage(title="Finding", child=toolbar)
 
     def _first_run_panel(self) -> Gtk.Widget:
-        """Consent, not a menu.
+        """What a scan reads, and what cannot happen, before the first one runs.
 
-        This is the one moment where telling someone what leaves their machine
-        actually means anything -- afterwards it has already gone. So the first
-        screen explains what will be read and what cannot happen, and the button
-        that starts a scan is the thing they press having read it.
+        The button that starts a scan is the thing they press having read it.
         """
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20,
                       margin_top=12, margin_bottom=12)
@@ -479,9 +492,8 @@ class GuardWindow(Adw.ApplicationWindow):
         head.add_css_class("title-2")
         box.append(head)
         intro = Gtk.Label(
-            label="Claude Guard runs read-only commands, sends the output to Claude "
-                  "to be interpreted, and explains what actually matters. It changes "
-                  "nothing on its own.",
+            label="Claude Guard runs read-only commands, judges the output by fixed rules, "
+                  "and explains what actually matters. It changes nothing on its own.",
             xalign=0, wrap=True)
         box.append(intro)
 
@@ -509,7 +521,8 @@ class GuardWindow(Adw.ApplicationWindow):
 
         trust = Adw.PreferencesGroup(title="Nothing changes without you")
         for line in (
-            "The model is given no tools. It returns a report; it cannot run anything.",
+            "Everything stays on this computer. No AI, no account and no network are used.",
+            "A check that could not be read is shown as not read, never as fine.",
             "Every fix is applied only after you confirm it, one at a time.",
             "Your password is never handled by Claude Guard — your desktop asks for it.",
         ):
@@ -517,14 +530,6 @@ class GuardWindow(Adw.ApplicationWindow):
             row.add_prefix(Gtk.Image(icon_name="object-select-symbolic"))
             trust.add(row)
         box.append(trust)
-
-        privacy = Gtk.Label(
-            label="Your system state is sent to the Anthropic API to be interpreted. "
-                  "A scan costs a fraction of a cent.",
-            xalign=0, wrap=True)
-        privacy.add_css_class("caption")
-        privacy.add_css_class("dim-label")
-        box.append(privacy)
 
         buttons = Gtk.Box(spacing=10, halign=Gtk.Align.START)
         primary = Gtk.Button(label="Run the first scan")
@@ -569,7 +574,7 @@ class GuardWindow(Adw.ApplicationWindow):
                                  valign=Gtk.Align.CENTER)
                 pill.add_css_class("cg-pill")
                 pill.add_css_class("cg-info" if overall == "good" else
-                                   "cg-medium" if overall == "needs_attention" else "cg-high")
+                                   "cg-high" if overall == "at_risk" else "cg-medium")
                 row.add_prefix(pill)
                 row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
                 row.connect("activated", lambda _r, rep=r, w=entry["when"]:
@@ -595,8 +600,7 @@ class GuardWindow(Adw.ApplicationWindow):
 
         A security tool that goes quiet while running privileged commands is
         unsettling -- working and hung look identical. Collection has real
-        progress, so it is shown; the interpretation step has none, so the bar
-        pulses rather than inventing some.
+        progress, so it is shown; judging the output takes a moment at most.
         """
         while (child := self.body.get_first_child()) is not None:
             self.body.remove(child)
@@ -627,7 +631,7 @@ class GuardWindow(Adw.ApplicationWindow):
         group.add(self.p_row)
         box.append(group)
 
-        self.p_note_head = Gtk.Label(label="Nothing has been sent yet.", xalign=0, wrap=True)
+        self.p_note_head = Gtk.Label(label="Read-only.", xalign=0, wrap=True)
         self.p_note_head.add_css_class("heading")
         box.append(self.p_note_head)
         self.p_note = Gtk.Label(label=note, xalign=0, wrap=True)
@@ -762,7 +766,7 @@ class GuardWindow(Adw.ApplicationWindow):
             hint = f"{n} privileged action{'s' if n > 1 else ''} · {cmd}"
             subtitle += f"\n<tt><small>{GLib.markup_escape_text(hint)}</small></tt>"
 
-        row = Adw.ActionRow(title=f["title"], subtitle=subtitle,
+        row = Adw.ActionRow(title=GLib.markup_escape_text(f["title"]), subtitle=subtitle,
                             activatable=True, subtitle_lines=3)
         row.add_prefix(self._pill(f["severity"]))
         if badge:
@@ -783,12 +787,16 @@ class GuardWindow(Adw.ApplicationWindow):
         findings = r.get("findings", [])
         headline = r.get("headline") or r.get("summary", "")
         points = r.get("points") or []
-        self.banner.set_revealed(True)
 
         act = [f for f in findings if f["severity"] in NEEDS_ACTION]
         info = [f for f in findings if f["severity"] not in NEEDS_ACTION]
 
-        if not act:
+        checks = r.get("checks") or []
+        if checks and not act:
+            # What was verified is listed below, one line per check.
+            self.body.append(self._verdict_card(r.get("overall", ""), headline,
+                                                points if r.get("overall") != "good" else []))
+        elif not act:
             # Clean state lists what was verified, not that it passed. "ufw is
             # active and denying incoming" is checkable; "you're protected" is not.
             hero = Adw.StatusPage(icon_name="security-high-symbolic",
@@ -809,9 +817,10 @@ class GuardWindow(Adw.ApplicationWindow):
             self.body.append(self._verdict_card(r.get("overall", ""), headline, points))
 
         privacy = Gtk.Label(
-            label=f"Your system state is read by {len(COLLECTOR_CMD)} fixed commands and "
-                  "sent to Claude to be interpreted. Nothing is written, and no fix runs "
-                  "until you say so.",
+            label=f"Read by {len(r.get('observations') or COLLECTOR_CMD)} fixed commands and judged "
+                  "by fixed rules on this computer. Nothing is sent anywhere, and no fix runs "
+                  "until you say so." if r.get("engine") else
+                  "This older report was judged by Claude, before Claude Guard used fixed rules.",
             xalign=0, wrap=True)
         privacy.add_css_class("caption")
         privacy.add_css_class("dim-label")
@@ -827,6 +836,27 @@ class GuardWindow(Adw.ApplicationWindow):
             for f in items:
                 group.add(self._finding_row(f, badges.get(decisions.key_for(f))))
             self.body.append(group)
+        if checks:
+            self.body.append(self._checks_group(checks, (r.get("engine") or {}).get("old_helper")))
+
+    def _checks_group(self, checks: list, old_helper: bool) -> Gtk.Widget:
+        """Every question the rules asked, answered or not."""
+        gaps = sum(c["state"] == "unknown" for c in checks)
+        note = "Every check could be read" if not gaps else \
+            f"{gaps} of {len(checks)} could not be fully read. Full scan reads more."
+        if old_helper:
+            note = ("The installed helper is older than this copy and collects less. "
+                    "Update it: sudo helper/install-helper.sh")
+        group = Adw.PreferencesGroup(title="What was checked", description=note)
+        for c in checks:
+            row = Adw.ActionRow(title=c["detail"], subtitle=c["title"], title_lines=0)
+            row.set_use_markup(False)
+            icon, style = CHECK_ICON.get(c["state"], CHECK_ICON["unknown"])
+            image = Gtk.Image(icon_name=icon)
+            image.add_css_class(style)
+            row.add_prefix(image)
+            group.add(row)
+        return group
 
     # ---------- actions ----------
 
@@ -892,7 +922,7 @@ class GuardWindow(Adw.ApplicationWindow):
         except (OSError, ValueError):
             self.body.append(self._first_run_panel())
 
-    def run_scan(self, privileged: bool = False, model: str | None = None) -> None:
+    def run_scan(self, privileged: bool = False) -> None:
         self.scan_btn.set_sensitive(False)
         self.full_btn.set_sensitive(False)
         self.subtitle.set_subtitle(
@@ -900,20 +930,18 @@ class GuardWindow(Adw.ApplicationWindow):
 
         self.show_progress(
             "Authenticating…" if privileged else "Reading system state",
-            "Nothing has been sent yet.")
+            "Nothing leaves this computer.")
 
         def work():
-            argv = [str(PYTHON), str(HERE / "guard.py"), "--json"]
-            if model:
-                argv += ["--model", model]
+            argv = [sys.executable, str(HERE / "guard.py"), "--json"]
             observations = None
             if privileged:
-                # Root collects; this process still makes the API call and parses
-                # the reply, so nothing from the network is parsed with privilege.
+                # Root only collects. The output, part of which others can
+                # influence, is parsed and judged without privilege.
                 GLib.idle_add(self.set_progress, None,
                               "pkexec claude-guard-helper collect", "",
                               "Your desktop is asking for your password.",
-                              "Nothing has been sent yet.")
+                              "Read-only.")
                 collected = subprocess.run(["pkexec", HELPER, "collect"],
                                            capture_output=True, text=True)
                 if collected.returncode != 0:
@@ -941,15 +969,12 @@ class GuardWindow(Adw.ApplicationWindow):
                         done, total = (int(x) for x in counter.split("/"))
                         GLib.idle_add(self.set_progress, done / total,
                                       COLLECTOR_CMD.get(name, name), f"{done} / {total}",
-                                      "The collected output goes to Claude only once "
-                                      f"all {total} commands have finished.",
-                                      "Nothing has been sent yet.")
+                                      "Nothing leaves this computer.", "Read-only.")
                         GLib.idle_add(self.set_progress_row,
                                       COLLECTOR_CMD.get(name, name), name)
-                    elif line.startswith("@@PHASE analysing"):
-                        GLib.idle_add(self.set_progress, None, "", "",
-                                      "Waiting for its reading of the collected output.",
-                                      "Sent to Claude.")
+                    elif line.startswith("@@PHASE judging"):
+                        GLib.idle_add(self.set_progress, 1.0, "", "",
+                                      "Nothing leaves this computer.", "Applying the rules.")
                 proc.wait()
                 out.seek(0)
                 stdout = out.read()

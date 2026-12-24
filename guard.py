@@ -4,90 +4,40 @@
     python3 guard.py                 # scan and explain (never changes anything)
     python3 guard.py --json          # machine-readable output
     python3 guard.py --apply         # additionally offer fixes, one confirmation each
-    python3 guard.py --model claude-haiku-4-5   # cheap routine run
+    python3 guard.py --why           # also show the reason and source for each severity
+    sudo python3 guard.py            # fuller data (firewall rules, SSH settings)
 
-Design: deterministic collectors gather facts, Claude interprets them, and a
-human approves every change. The model never executes anything itself.
+Design: deterministic collectors gather facts, fixed rules judge them, a
+separate checker re-reads the result, and a human approves every change.
+Nothing is sent anywhere, and no key or account is needed.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
-import pwd
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-import brain
+import engine
 from collectors import Observation, collect_all
+from report import Report
 
 BOLD, DIM, RESET = "\033[1m", "\033[2m", "\033[0m"
 COLOUR = {
     "critical": "\033[91m", "high": "\033[91m", "medium": "\033[93m",
     "low": "\033[94m", "info": "\033[90m",
 }
-BADGE = {"good": "\033[92mGOOD\033[0m", "needs_attention": "\033[93mNEEDS ATTENTION\033[0m",
-         "at_risk": "\033[91mAT RISK\033[0m"}
+BADGE = {"good": "\033[92mGOOD\033[0m", "incomplete": "\033[93mNOT FULLY CHECKED\033[0m",
+         "needs_attention": "\033[93mNEEDS ATTENTION\033[0m", "at_risk": "\033[91mAT RISK\033[0m"}
+MARK = {"ok": "\033[92mok\033[0m     ", "problem": "\033[93mproblem\033[0m",
+        "note": "\033[90mnote\033[0m   ", "unknown": "\033[93mnot read\033[0m"}
 
-def _invoking_home() -> Path:
-    """Home directory of the human who ran us -- correct under sudo.
-
-    Under `sudo`, Path.home() is /root, but the config belongs to the person who
-    typed the command. sudo sets SUDO_USER to their name, so honour it. Without
-    this, `sudo guard.py` -- the run that can actually read firewall rules --
-    looks for the key in the wrong place and fails.
-    """
-    sudo_user = os.environ.get("SUDO_USER")
-    if sudo_user:
-        try:
-            return Path(pwd.getpwnam(sudo_user).pw_dir)
-        except KeyError:
-            pass
-    return Path.home()
-
-
-def _env_file() -> Path:
-    """Where the API key lives.
-
-    Checked in order: an explicit override, the invoking user's config, then the
-    system-wide root-owned file. The last one matters for the systemd timer,
-    which runs as root with no SUDO_USER and no home to speak of.
-    """
-    override = os.environ.get("CLAUDE_GUARD_ENV_FILE")
-    if override:
-        return Path(override)
-    user_file = _invoking_home() / ".config" / "claude-guard" / "env"
-    return user_file if user_file.is_file() else Path("/etc/claude-guard/env")
-
-
-ENV_FILE = _env_file()
-
-
-def load_env_file(path: Path = ENV_FILE) -> None:
-    """Read KEY=VALUE lines from a permission-locked file.
-
-    A real environment variable always wins, so this never overrides a key you
-    exported deliberately. Dependency-free on purpose -- one less thing to trust.
-    """
-    if not path.is_file():
-        return
-
-    if path.stat().st_mode & 0o077:
-        print(f"{COLOUR['medium']}warning{RESET} {path} is readable by other "
-              f"users on this machine. Fix it with: chmod 600 {path}", file=sys.stderr)
-
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip().strip("\'\""))
-
-# Commands we refuse to run under --apply no matter what the model proposed.
-# The model is instructed not to produce these; this is the belt-and-braces check.
+# Commands we refuse to run under --apply no matter where they came from. Every
+# command the rules can suggest is a constant, so nothing should ever match;
+# this is the belt-and-braces check on that.
 FORBIDDEN = [
     (re.compile(r"\brm\s+(-\w*\s+)*-\w*[rf]", re.I), "deletes files recursively/forcibly"),
     (re.compile(r"\b(mkfs|fdisk|parted)\b", re.I), "formats or repartitions disks"),
@@ -107,29 +57,41 @@ def veto(command: str) -> str | None:
     return None
 
 
-def print_report(report: brain.Report) -> None:
+def print_report(report: Report, why: bool = False) -> None:
     print(f"\n{BOLD}Claude Guard{RESET}  ->  {BADGE.get(report.overall, report.overall)}\n")
     print(f"{report.headline}\n")
     for point in report.points:
         print(f"  - {point}")
     print()
 
-    if not report.findings:
-        print(f"{DIM}No findings.{RESET}")
-        return
-
     for i, f in enumerate(report.findings, 1):
         tint = COLOUR.get(f.severity, "")
         print(f"{tint}{BOLD}[{f.severity.upper()}]{RESET} {BOLD}{i}. {f.title}{RESET}")
         print(f"   {f.what_it_means}")
         print(f"   {DIM}evidence: {f.evidence}{RESET}")
+        if why:
+            print(f"   {DIM}why {f.severity}: {f.why_severity}{RESET}")
+            if f.source:
+                print(f"   {DIM}source: {f.source}{RESET}")
         if f.fix_command:
             print(f"   {BOLD}fix:{RESET} {f.fix_command}")
+        if f.fix_explanation:
             print(f"   {DIM}{f.fix_explanation}{RESET}")
         print()
 
+    print(f"{BOLD}What was checked{RESET}")
+    for c in report.checks:
+        print(f"  {MARK.get(c.state, c.state)}  {c.detail}")
+    if any(c.state == "unknown" for c in report.checks):
+        print(f"\n  {DIM}'not read' means just that, not that it is fine. "
+              f"sudo python3 guard.py can read more.{RESET}")
+    if report.engine.get("old_helper"):
+        print(f"\n  {DIM}The installed helper is older than this copy and collects less. "
+              f"Update it: sudo helper/install-helper.sh{RESET}")
+    print()
 
-def offer_fixes(report: brain.Report) -> None:
+
+def offer_fixes(report: Report) -> None:
     """The approval gate. Nothing here runs without the user typing 'yes'."""
     actionable = [f for f in report.findings if f.fix_command.strip()]
     if not actionable:
@@ -167,33 +129,33 @@ def offer_fixes(report: brain.Report) -> None:
         print(f"   {DIM}-> {status}{RESET}\n")
 
 
+def read_observations(raw: str) -> list[Observation]:
+    """Collector output from the helper, or from a saved report."""
+    data = json.loads(raw)
+    if isinstance(data, dict):
+        data = data["observations"]
+    if not isinstance(data, list) or not data:
+        raise ValueError("there is no collector output in it")
+    return [Observation(**o) for o in data]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Explain what actually matters about this machine's security.")
-    parser.add_argument("--model", default=brain.DEFAULT_MODEL,
-                        help=f"model id (default: {brain.DEFAULT_MODEL})")
     parser.add_argument("--json", action="store_true", help="print the report as JSON and exit")
+    parser.add_argument("--why", action="store_true", help="show the reason and source for each severity")
     parser.add_argument("--observations", metavar="PATH",
-                        help="read collector output from PATH ('-' for stdin) instead of collecting. "
-                             "Lets the privileged helper do the collecting while this process, "
-                             "running unprivileged, makes the API call and parses the reply")
+                        help="judge collector output from PATH ('-' for stdin) instead of collecting. "
+                             "Takes the privileged helper's output, or a saved report")
     parser.add_argument("--apply", action="store_true",
                         help="after reporting, offer each fix with a separate confirmation")
     args = parser.parse_args()
 
-    load_env_file()
-    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
-        print(f"No API key found.\n\n"
-              f"  mkdir -p {ENV_FILE.parent}\n"
-              f"  nano {ENV_FILE}      # add:  ANTHROPIC_API_KEY=sk-ant-...\n"
-              f"  chmod 600 {ENV_FILE}\n", file=sys.stderr)
-        return 1
-
     if args.observations:
-        raw = sys.stdin.read() if args.observations == "-" else Path(args.observations).read_text()
         try:
-            observations = [Observation(**o) for o in json.loads(raw)]
-        except (ValueError, TypeError) as exc:
-            print(f"Could not read observations: {exc}", file=sys.stderr)
+            observations = read_observations(
+                sys.stdin.read() if args.observations == "-" else Path(args.observations).read_text())
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            print(f"Scan failed: could not read the collected output ({exc}).", file=sys.stderr)
             return 1
         print(f"{DIM}Using {len(observations)} pre-collected observations...{RESET}", file=sys.stderr)
     else:
@@ -205,26 +167,22 @@ def main() -> int:
 
         observations = collect_all(on_progress=progress)
 
-    print("@@PHASE analysing", file=sys.stderr, flush=True)
-    print(f"{DIM}Asking {args.model} to interpret it...{RESET}", file=sys.stderr)
-    try:
-        report = brain.analyse(observations, model=args.model)
-    except Exception as exc:  # surfaced plainly -- this is a CLI, not a library
-        print(f"Scan failed: {brain.explain_failure(exc)}", file=sys.stderr)
-        return 1
+    print("@@PHASE judging", file=sys.stderr, flush=True)
+    report = engine.analyse(observations)
 
     if args.json:
         # The observations ride along so a UI can show a finding's evidence as
-        # the collector's real output rather than a description of it.
-        payload = report.model_dump()
+        # the collector's real output rather than a description of it, and so
+        # checker.py can check a saved report on its own.
+        payload = report.as_dict()
         payload["observations"] = [o.as_dict() for o in observations]
         print(json.dumps(payload, indent=2))
         return 0
 
-    print_report(report)
+    print_report(report, why=args.why)
     if args.apply:
         offer_fixes(report)
-    else:
+    elif any(f.fix_command for f in report.findings):
         print(f"{DIM}Read-only run. Re-run with --apply to be offered these fixes one by one.{RESET}")
     return 0
 

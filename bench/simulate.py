@@ -1,0 +1,383 @@
+"""Invented machines whose right answers are known before any text exists.
+
+Each machine is drawn as a state (which programs listen where, which firewall
+rules apply, what is pending). From that state come two things that never look
+at each other:
+
+- observations(): the text the real commands would print, in their real format;
+- truth(): which findings a correct report has, worked out from the state.
+
+The engine and the checker only ever see the text. Severities come from
+knowledge.py, so this measures whether the rules read a machine correctly, not
+whether the severity table is wise.
+"""
+
+from __future__ import annotations
+
+import random
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import knowledge as k  # noqa: E402
+from collectors import COLLECTORS, Observation  # noqa: E402
+
+NOW = 1_798_000_000          # 22 December 2026
+DAY = 86400
+
+# port -> (program, service id). Ports outside every table are "strangers".
+PROGRAMS = {
+    ("tcp", 22): ("sshd", "ssh"), ("tcp", 445): ("smbd", "smb"), ("tcp", 139): ("smbd", "smb"),
+    ("udp", 137): ("nmbd", "smb"), ("tcp", 3389): ("xrdp", "rdp"), ("tcp", 5900): ("x11vnc", "vnc"),
+    ("tcp", 6379): ("redis-server", "redis"), ("tcp", 5432): ("postgres", "postgres"),
+    ("tcp", 3306): ("mysqld", "mysql"), ("tcp", 27017): ("mongod", "mongodb"),
+    ("tcp", 2375): ("dockerd", "docker-api"), ("tcp", 23): ("telnetd", "telnet"),
+    ("tcp", 21): ("vsftpd", "ftp"), ("udp", 631): ("cups-browsed", "printer-discovery"),
+    ("tcp", 631): ("cupsd", "printing"), ("tcp", 111): ("rpcbind", "rpcbind"),
+    ("tcp", 80): ("apache2", "web"), ("tcp", 2222): ("sshd", "ssh"),
+}
+STRANGERS = [("tcp", 3000), ("tcp", 8080), ("tcp", 8000), ("tcp", 4444), ("udp", 9999)]
+QUIET = [("udp", 5353, "avahi-daemon"), ("udp", 68, "NetworkManager"), ("udp", 41641, "firefox")]
+APPS = [("tcp", 1716, "gsconnect"), ("udp", 57621, "spotify"), ("tcp", 22000, "syncthing")]
+BOOT = {"ssh": ["ssh.service"], "smb": ["smbd.service", "nmbd.service"], "rdp": ["xrdp.service"],
+        "ftp": ["vsftpd.service"], "rpcbind": ["rpcbind.service"]}
+BASE_UNITS = ["NetworkManager.service", "cron.service", "ufw.service", "gdm.service",
+              "unattended-upgrades.service", "systemd-resolved.service", "cups.socket", "dbus.socket"]
+
+
+@dataclass
+class Listener:
+    proto: str
+    port: int
+    where: str          # any | any6 | star | local | local6 | lan | bridge
+    program: str
+    service: str = ""   # "" = quiet, app or stranger
+    kind: str = "service"   # service | quiet | app | stranger
+    docker: bool = False
+
+
+@dataclass
+class Rule:
+    action: str         # ALLOW | DENY | REJECT | LIMIT
+    ports: list         # [(low, high)], [] = any
+    proto: str          # tcp | udp | ""
+    source: str         # Anywhere | a network
+    comment: str = ""
+
+    def covers(self, proto: str, port: int) -> bool:
+        return (not self.proto or self.proto == proto) and \
+            (not self.ports or any(a <= port <= b for a, b in self.ports))
+
+
+@dataclass
+class State:
+    release: str = "noble"
+    root: bool = True
+    firewall: str = "on"          # on | off | absent
+    default: str = "deny"
+    rules: list = field(default_factory=list)
+    ipv6: bool = True             # ufw writes each open rule a second time for IPv6
+    docker_running: bool = False
+    listeners: list = field(default_factory=list)
+    waiting: list = field(default_factory=list)     # services enabled, not running
+    ssh: tuple = ("yes", "no")                      # password login, root login
+    updates: list = field(default_factory=list)     # (name, "security" | "browser" | "normal")
+    list_age: float = 0.5
+    automatic: str = "on"         # on | off | master | timers
+    restart: str = "no"           # no | core | minor | unnamed
+    broken: list = field(default_factory=list)
+    admins: list = field(default_factory=lambda: ["med"])
+    logins: list = field(default_factory=list)      # (user, address)
+
+
+# ---------- drawing a machine ----------
+
+def draw(rng: random.Random) -> State:
+    s = State()
+    s.release = rng.choices(["noble", "jammy", "resolute", "focal", "plucky", "trixie", "bullseye"],
+                            [6, 3, 3, 1, 1, 2, 1])[0]
+    s.root = rng.random() < 0.7
+    s.firewall = rng.choices(["on", "off", "absent"], [6, 4, 1])[0]
+    s.default = rng.choices(["deny", "allow"], [9, 1])[0]
+    s.ipv6 = rng.random() < 0.8
+    s.docker_running = rng.random() < 0.3
+    for (proto, port), (program, service) in rng.sample(sorted(PROGRAMS.items()), rng.randint(0, 5)):
+        docker = s.docker_running and proto == "tcp" and rng.random() < 0.3
+        s.listeners.append(Listener(proto, port, rng.choice(
+            ["any", "any", "any6", "star", "local", "local6", "lan", "bridge"]),
+            "docker-proxy" if docker else program, service, docker=docker))
+    for proto, port in rng.sample(STRANGERS, rng.choice([0, 0, 1, 2])):
+        s.listeners.append(Listener(proto, port, rng.choice(["any", "star", "local"]), "node",
+                                    kind="stranger"))
+    for proto, port, program in rng.sample(QUIET, rng.randint(0, 3)):
+        s.listeners.append(Listener(proto, port, "any", program, kind="quiet"))
+    for proto, port, program in rng.sample(APPS, rng.choice([0, 0, 1])):
+        s.listeners.append(Listener(proto, port, "any", program, kind="app"))
+    for _ in range(rng.choice([0, 1, 2, 4, 8])):
+        ports = rng.choice([[], [(rng.choice([22, 445, 139, 3389, 5900, 80, 3000, 8080, 6379]),) * 2],
+                            [(80, 80), (443, 443)], [(5900, 5910)], [(1, 1024)]])
+        proto = rng.choice(["tcp", "tcp", "udp", ""]) if ports else ""
+        if len(ports) > 1 or ports and ports[0][0] != ports[0][1]:
+            proto = proto or "tcp"           # ufw refuses a list or range without one
+        source = rng.choice(["Anywhere", "Anywhere", "192.168.0.0/16", "192.168.1.20", "10.0.0.0/8"])
+        if not ports and source == "Anywhere":
+            source = "192.168.1.0/24"
+        s.rules.append(Rule(rng.choice(["ALLOW", "ALLOW", "ALLOW", "LIMIT", "DENY", "REJECT"]),
+                            ports, proto, source, rng.choice(["", "", "home nas ALLOW IN x"])))
+    running = {x.service for x in s.listeners}
+    s.waiting = [x for x in rng.sample(sorted(BOOT), rng.choice([0, 0, 1, 2])) if x not in running]
+    s.ssh = rng.choice([("yes", "no"), ("yes", "yes"), ("no", "no"), ("yes", "prohibit-password")])
+    names = [("openssl", "security"), ("linux-image-generic", "security"), ("libc6", "security"),
+             ("google-chrome-stable", "browser"), ("vim", "normal"), ("gnome-shell", "normal"),
+             ("gimp", "normal")]
+    s.updates = rng.sample(names, rng.choice([0, 0, 1, 2, 5]))
+    s.list_age = rng.choice([0.1, 0.9, 3, 9, 13, 20, 90])
+    s.automatic = rng.choices(["on", "off", "master", "timers"], [7, 2, 1, 1])[0]
+    s.restart = rng.choices(["no", "core", "minor", "unnamed"], [6, 2, 1, 1])[0]
+    s.broken = rng.choice([[], [], [], ["libfoo", "foo-utils"]])
+    s.admins = rng.choice([["med"], ["med", "alice"], []])
+    s.logins = rng.choice([[], [("med", "192.168.1.7")], [("med", "8.8.4.4")]])
+    return s
+
+
+# ---------- the text the commands would print ----------
+
+_BIND = {"any": "0.0.0.0", "any6": "[::]", "star": "*", "local": "127.0.0.1", "local6": "[::1]",
+         "lan": "192.168.1.10", "bridge": "192.168.122.1"}
+_VERSIONS = {"noble": ("ubuntu", "Ubuntu 24.04.3 LTS"), "jammy": ("ubuntu", "Ubuntu 22.04.5 LTS"),
+             "resolute": ("ubuntu", "Ubuntu 26.04 LTS"), "focal": ("ubuntu", "Ubuntu 20.04.6 LTS"),
+             "plucky": ("ubuntu", "Ubuntu 25.04"), "trixie": ("debian", "Debian GNU/Linux 13 (trixie)"),
+             "bullseye": ("debian", "Debian GNU/Linux 11 (bullseye)")}
+
+
+def _ran(name: str, output: str, code: int = 0, errors: str = "") -> Observation:
+    description, argv = COLLECTORS[name]
+    return Observation(name, description, " ".join(argv), output, code == 0, "ran", code, errors)
+
+
+def _ss(s: State) -> str:
+    out = ["Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess"]
+    for i, x in enumerate(s.listeners):
+        state = "LISTEN" if x.proto == "tcp" else "UNCONN"
+        peer = "[::]:*" if x.where in ("any6", "local6") else "*:*" if x.where == "star" else "0.0.0.0:*"
+        who = f'users:(("{x.program[:15]}",pid={900 + i},fd=7))' if s.root else ""
+        out.append(f"{x.proto:<5} {state:<6} 0      128    {_BIND[x.where] + ':' + str(x.port):>18} "
+                   f"{peer:>18}    {who}".rstrip())
+    return "\n".join(out)
+
+
+def _ufw(s: State) -> str:
+    if s.firewall == "off":
+        return "Status: inactive"
+    out = ["Status: active", "Logging: on (low)",
+           f"Default: {s.default} (incoming), allow (outgoing), disabled (routed)", "New profiles: skip"]
+    if s.rules:
+        out += ["", f"{'To':<26} {'Action':<12}From", f"{'--':<26} {'------':<12}----"]
+        later = []
+        for r in s.rules:
+            ports = ",".join(str(a) if a == b else f"{a}:{b}" for a, b in r.ports)
+            to = (ports or "Anywhere") + (f"/{r.proto}" if r.proto and ports else "")
+            note = f" # {r.comment}" if r.comment else ""
+            out.append(f"{to:<26} {r.action + ' IN':<12}{r.source:<26}{note}")
+            if s.ipv6 and r.source == "Anywhere":
+                later.append(f"{to + ' (v6)':<26} {r.action + ' IN':<12}{'Anywhere (v6)':<26}{note}")
+        out += later
+    return "\n".join(out)
+
+
+def observations(s: State) -> list[Observation]:
+    family, pretty = _VERSIONS[s.release]
+    denied = "ERROR: You need to be root to run this script"
+    enabled = list(BASE_UNITS)
+    active = [*BASE_UNITS]
+    for x in s.waiting:
+        enabled += BOOT[x]
+    for x in s.listeners:
+        if x.service in BOOT and not x.docker:
+            enabled += BOOT[x.service]
+            active += BOOT[x.service]
+    if s.docker_running:
+        enabled.append("docker.service")
+        active.append("docker.service")
+    if s.automatic != "timers":
+        enabled += ["apt-daily.timer", "apt-daily-upgrade.timer"]
+    enabled = [u for u in dict.fromkeys(enabled) if s.firewall != "absent" or u != "ufw.service"]
+    updates = ["Listing..."]
+    for name, kind in s.updates:
+        suites = {"security": f"{s.release}-updates,{s.release}-security", "browser": "stable",
+                  "normal": f"{s.release}-updates"}[kind]
+        updates.append(f"{name}/{suites} 2.0-1ubuntu1 amd64 [upgradable from: 1.0-1ubuntu1]")
+    periodic = {"off": ("1", "0"), "on": ("1", "1"), "timers": ("1", "1"), "master": ("1", "1")}[s.automatic]
+    settings = ['APT::Periodic "";', f'APT::Periodic::Update-Package-Lists "{periodic[0]}";',
+                f'APT::Periodic::Unattended-Upgrade "{periodic[1]}";']
+    if s.automatic == "master":
+        settings.append('APT::Periodic::Enable "0";')
+    stamp = int(NOW - s.list_age * DAY)
+    missing = "cat: {}: No such file or directory"
+    ran = {
+        "clock": _ran("clock", str(NOW)),
+        "kernel": _ran("kernel", "6.8.0-90-generic"),
+        "os_release": _ran("os_release", f'PRETTY_NAME="{pretty}"\nVERSION_CODENAME={s.release}\nID={family}'
+                           + (f"\nUBUNTU_CODENAME={s.release}" if family == "ubuntu" else "")),
+        "addresses": _ran("addresses", "lo               UNKNOWN        127.0.0.1/8 ::1/128 \n"
+                          "wlp2s0           UP             192.168.1.10/24 fe80::1c2:3ff:fe04:506/64 \n"
+                          "virbr0           DOWN           192.168.122.1/24 "),
+        "listening_ports": _ran("listening_ports", _ss(s)),
+        "firewall_rules": Observation("firewall_rules", "", "ufw status verbose", "", False, "missing",
+                                      None, "ufw is not installed") if s.firewall == "absent" else
+        _ran("firewall_rules", _ufw(s)) if s.root else _ran("firewall_rules", "", 1, denied),
+        "firewall_config": _ran("firewall_config", "", 1, missing.format("/etc/ufw/ufw.conf"))
+        if s.firewall == "absent" else _ran(
+            "firewall_config", f"# /etc/ufw/ufw.conf\nENABLED={'yes' if s.firewall == 'on' else 'no'}\n"
+            f"LOGLEVEL=low\nIPV6=yes\nDEFAULT_INPUT_POLICY=\"{'DROP' if s.default == 'deny' else 'ACCEPT'}\"\n"
+            "DEFAULT_OUTPUT_POLICY=\"ACCEPT\""),
+        "ssh_settings": _ran("ssh_settings", f"port 22\npermitrootlogin {s.ssh[1]}\n"
+                             f"passwordauthentication {s.ssh[0]}\nkbdinteractiveauthentication no\n"
+                             "permitemptypasswords no") if s.root else
+        _ran("ssh_settings", "", 1, "sshd: no hostkeys available -- exiting."),
+        "dpkg_health": _ran("dpkg_health", "" if not s.broken else
+                            "The following packages are only half configured, probably due to problems\n"
+                            "configuring them the first time.\n" +
+                            "\n".join(f" {n:<20} some description" for n in s.broken)),
+        "upgradable": _ran("upgradable", "\n".join(updates), 0,
+                           "WARNING: apt does not have a stable CLI interface. Use with caution in scripts."),
+        "apt_freshness": _ran("apt_freshness", f"{stamp} /var/lib/apt/periodic/update-success-stamp\n"
+                              f"{stamp - 7200} /var/lib/apt/lists"),
+        "reboot_required": _ran("reboot_required", "*** System restart required ***")
+        if s.restart != "no" else _ran("reboot_required", "", 1, missing.format("/var/run/reboot-required")),
+        "reboot_packages": _ran("reboot_packages", {"core": "linux-image-6.8.0-91-generic\nlinux-base",
+                                                    "minor": "gnome-shell"}[s.restart])
+        if s.restart in ("core", "minor") else
+        _ran("reboot_packages", "", 1, missing.format("/var/run/reboot-required.pkgs")),
+        "auto_updates": _ran("auto_updates", "\n".join(settings)),
+        "sudo_group": _ran("sudo_group", f"sudo:x:27:{','.join(s.admins)}"),
+        "lan_neighbours": _ran("lan_neighbours", "192.168.1.1 dev wlp2s0 lladdr 00:00:5e:00:53:01 REACHABLE"),
+        "recent_logins": _ran("recent_logins", "\n".join(
+            [f"{u:<8} pts/1        {a:<16} Mon Dec 21 10:00   still logged in" for u, a in s.logins]
+            + ["med      tty2         0.0.0.0          Mon Dec 21 09:00   still logged in",
+               "reboot   system boot  0.0.0.0          Mon Dec 21 08:59   still running", "",
+               "wtmp begins Mon Dec  1 08:00:00 2026"])),
+        "enabled_services": _ran("enabled_services", "\n".join(f"{u:<40} enabled enabled" for u in enabled)),
+        "active_services": _ran("active_services", "\n".join(
+            f"{u:<40} loaded active running Some description" for u in dict.fromkeys(active))),
+    }
+    return [ran[name] for name in COLLECTORS]
+
+
+# ---------- the right answer, from the state alone ----------
+
+def _senders(s: State, proto: str, port: int, families: str) -> tuple[bool, bool]:
+    """(a stranger gets in, anyone at all gets in), trying one sender of each
+    kind the rules could tell apart."""
+    kinds = {"4": ["198.51.100.9", "192.168.1.20", "192.168.1.99", "192.168.7.7", "10.9.9.9"], "6": ["6"]}
+    inside = {"192.168.0.0/16": ("192.168.1.20", "192.168.1.99", "192.168.7.7"),
+              "192.168.1.0/24": ("192.168.1.20", "192.168.1.99"), "192.168.1.20": ("192.168.1.20",),
+              "10.0.0.0/8": ("10.9.9.9",)}
+    let_in = {}
+    for sender in [x for f in families for x in kinds[f]]:
+        verdict = s.default == "allow"
+        for r in s.rules:
+            if not r.covers(proto, port):
+                continue
+            if r.source == "Anywhere":
+                if sender == "6" and not s.ipv6:
+                    continue
+            elif sender not in inside[r.source]:
+                continue
+            verdict = r.action in ("ALLOW", "LIMIT")
+            break
+        let_in[sender] = verdict
+    return any(let_in.get(x) for x in ("198.51.100.9", "6")), any(let_in.values())
+
+
+def who_can_reach(s: State, proto: str, port: int, where: str, docker: bool = False) -> str:
+    """What the engine should answer: everyone, some, nobody, or unsure when
+    this account could not have read the rules."""
+    if where in ("local", "local6", "bridge"):
+        return "nobody"
+    if s.firewall in ("off", "absent") or docker and s.root:
+        return "everyone"
+    if not s.root:
+        return "unsure"
+    stranger, anyone = _senders(s, proto, port, {"any": "4", "lan": "4"}.get(where, "46"))
+    return "everyone" if stranger else "some" if anyone else "nobody"
+
+
+def _step(severity: str, who: str) -> str:
+    return severity if who == "everyone" else k.one_step_down(severity)
+
+
+def _ssh_severity(s: State) -> str:
+    if not s.root:
+        return "medium"
+    return "info" if s.ssh[0] == "no" else "high" if s.ssh[1] == "yes" else "medium"
+
+
+def truth(s: State) -> dict[str, str]:
+    """finding id -> severity"""
+    out: dict[str, str] = {}
+    worst = {"everyone": 0, "unsure": 1, "some": 2}
+    base = {x.id: x.severity for x in k.SERVICES}
+
+    if s.firewall != "on":
+        out["firewall-off"] = "medium"
+    elif s.default == "allow":
+        out["firewall-open"] = "medium"
+
+    reached: dict[str, str] = {}
+    strangers, apps = {}, False
+    for x in s.listeners:
+        who = who_can_reach(s, x.proto, x.port, x.where, x.docker)
+        if who == "nobody" or x.kind == "quiet":
+            continue
+        if x.kind == "stranger":
+            strangers[f"{x.proto}/{x.port}"] = who
+        elif x.kind == "app":
+            apps = True
+        else:
+            service = x.service
+            if x.port == 2222 and (not s.root or x.docker):     # only the program name says it is SSH
+                strangers["tcp/2222"] = who
+                continue
+            if service not in reached or worst[who] < worst[reached[service]]:
+                reached[service] = who
+    for service, who in reached.items():
+        out[f"exposed:{service}"] = _step(_ssh_severity(s) if service == "ssh" else base[service], who)
+    if strangers:
+        order = sorted(strangers, key=lambda p: (p.split("/")[0], int(p.split("/")[1])))
+        out["unknown-programs:" + ",".join(order)] = _step(
+            "medium", "everyone" if "everyone" in strangers.values() else "unsure")
+    if apps:
+        out["desktop-apps"] = "info"
+
+    main_ports = {"ssh": [22], "smb": [139, 445], "rdp": [3389], "ftp": [21], "rpcbind": [111]}
+    for service in s.waiting:
+        answers = {who_can_reach(s, "tcp", p, "star") for p in main_ports[service]}
+        who = next((w for w in ("everyone", "unsure", "some") if w in answers), "nobody")
+        if who != "nobody":
+            out[f"next-start:{service}"] = _step(
+                _ssh_severity(s) if service == "ssh" else base[service], who)
+
+    urgent = [n for n, kind in s.updates if kind != "normal"]
+    if urgent:
+        out["security-updates"] = "medium" if s.automatic == "on" else "high"
+    else:
+        if s.updates:
+            out["other-updates"] = "info"
+        if s.list_age > 7:
+            out["update-list-old"] = "medium" if s.list_age > 15 else "low"
+    if s.automatic != "on":
+        out["auto-updates-off"] = "medium"
+    if s.restart != "no":
+        out["restart"] = "low" if s.restart == "minor" else "medium"
+    if s.release in ("focal", "plucky", "bullseye"):
+        out["support-ended"] = "high"
+    if s.broken:
+        out["broken-packages"] = "medium"
+    if any(a == "8.8.4.4" for _, a in s.logins):
+        out["remote-login-public"] = "low"
+    if len(s.admins) > 1:
+        out["several-admins"] = "info"
+    return out
