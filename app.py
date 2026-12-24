@@ -10,8 +10,10 @@ prompt is the desktop's own and this process never sees it.
 
 from __future__ import annotations
 
+import filecmp
 import json
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -44,6 +46,8 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 STATE_DIR = Path("/var/lib/claude-guard")
 CACHED_REPORT = STATE_DIR / "latest.json"
 HELPER = "/usr/libexec/claude-guard-helper"
+# Where install-timer.sh puts the root-owned copy the daily scan runs from.
+TIMER_LIB = Path("/usr/libexec/claude-guard-timer")
 
 # Shown live while collecting, so "read-only" is inspectable rather than asserted.
 def read_history(limit: int = 30) -> list[dict]:
@@ -150,6 +154,15 @@ CHECK_ICON = {"ok": ("object-select-symbolic", "success"),
               "unknown": ("dialog-question-symbolic", "warning")}
 
 
+def timer_copy_is_old() -> bool:
+    """Whether the installed copy differs from this folder, as after a git pull."""
+    try:
+        return any(not filecmp.cmp(HERE / f.name, f, shallow=False)
+                   for f in TIMER_LIB.iterdir() if (HERE / f.name).is_file())
+    except OSError:
+        return True
+
+
 def timer_status() -> dict:
     """Whether background scanning is set up, and whether it has ever run.
 
@@ -166,6 +179,15 @@ def timer_status() -> dict:
     if enabled not in ("enabled", "enabled-runtime"):
         return {"installed": False,
                 "text": "Daily scanning is not set up — run  sudo ./install-timer.sh"}
+    # Both cases need the installer, not the "Run it now" button.
+    if f"path={TIMER_LIB / 'scan.sh'} ;" not in show("claude-guard.service", "ExecStart"):
+        return {"installed": False,
+                "text": "The daily scan was set up by an older, less safe version. "
+                        "Install it again: sudo ./install-timer.sh"}
+    if timer_copy_is_old():
+        return {"installed": False,
+                "text": "The daily scan still uses an older copy of Claude Guard. "
+                        "Update it: sudo ./install-timer.sh"}
 
     ever = bool(show("claude-guard.service", "ExecMainStartTimestamp"))
     nxt = show("claude-guard.timer", "NextElapseUSecRealtime") or "unknown"
@@ -272,7 +294,7 @@ class GuardWindow(Adw.ApplicationWindow):
             self.timer_btn.set_label(
                 "Run it now" if status["installed"] else "Set it up…")
         self._timer_installed = status["installed"]
-        self._timer_cmd = "cd ~/Desktop/claude-guard && sudo ./install-timer.sh"
+        self._timer_cmd = f"cd {shlex.quote(str(HERE))} && sudo ./install-timer.sh"
 
     def _timer_action(self) -> None:
         """Starting the timer's own unit is an allowlisted helper action.
